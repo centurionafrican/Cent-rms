@@ -106,6 +106,7 @@ export const ROLE_ACCESS: Record<string, string[]> = {
     "/dashboard/leaves",
     "/dashboard/leave-plan",
     "/dashboard/payroll",
+    "/dashboard/incidents",
     "/dashboard/reports",
   ],
   operations_manager: [
