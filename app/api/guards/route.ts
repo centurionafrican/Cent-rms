@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { sql } from "@/lib/db"
+import { isRosterManager, sql } from "@/lib/db"
 import { getSession } from "@/lib/auth"
 
 export async function GET() {
@@ -15,7 +15,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const user = await getSession()
-    if (!user || (!["roster_manager", "admin"].includes(user.role) && user.email?.trim().toLowerCase() !== "emmanuel.gashabuka@centurionafrica.rw")) {
+    if (!user || (user.role !== "admin" && !isRosterManager(user))) {
       return NextResponse.json({ error: "Only Roster Managers can add guards" }, { status: user ? 403 : 401 })
     }
 

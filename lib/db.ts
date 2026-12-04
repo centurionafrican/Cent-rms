@@ -106,6 +106,7 @@ export const ROLE_ACCESS: Record<string, string[]> = {
     "/dashboard/leaves",
     "/dashboard/leave-plan",
     "/dashboard/payroll",
+    "/dashboard/reports",
   ],
   operations_manager: [
     "/dashboard",
@@ -154,6 +155,23 @@ export const ROLE_ACCESS: Record<string, string[]> = {
     "/dashboard/time-attendance",
     "/dashboard/guard-portal",
   ],
+}
+
+export const ROSTER_MANAGER_EMAILS = [
+  "emmanuel.gashabuka@centurionafrica.rw",
+  "peace.munganyinka@centurionafrica.rw",
+]
+
+export function isRosterManager(user: Pick<User, "email" | "role">): boolean {
+  const email = user.email?.trim().toLowerCase()
+  const role = String(user.role || "").trim().toLowerCase()
+  return role === "roster_manager" || ROSTER_MANAGER_EMAILS.includes(email)
+}
+
+export function getAllowedPaths(user: Pick<User, "email" | "role">): string[] {
+  const role = String(user.role || "").trim().toLowerCase()
+  if (role !== "supervisor" && isRosterManager(user)) return ROLE_ACCESS.roster_manager
+  return ROLE_ACCESS[role] || []
 }
 
 // Role-based action permissions

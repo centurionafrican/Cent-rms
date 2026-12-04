@@ -4,7 +4,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { type User, ROLE_ACCESS } from "@/lib/db"
+import { type User, getAllowedPaths, isRosterManager } from "@/lib/db"
 import {
   LayoutDashboard,
   Users,
@@ -63,16 +63,8 @@ export function DashboardSidebar({ user }: SidebarProps) {
   const displayName = `${user.first_name?.trim() || ""} ${user.last_name?.trim() || ""}`.trim() || user.email
   const userInitial = displayName.trim().charAt(0).toUpperCase()
 
-  const email = user.email?.trim().toLowerCase()
   const role = String(user.role || "").trim().toLowerCase()
-  const emailAccess = role === "supervisor"
-    ? ROLE_ACCESS[role] || []
-    : email === "emmanuel.gashabuka@centurionafrica.rw"
-      ? ["/dashboard", "/dashboard/clients", "/dashboard/guards", "/dashboard/sites"]
-    : email === "peace.munganyinka@centurionafrica.rw"
-      ? [...(ROLE_ACCESS[role] || []), "/dashboard/reports"]
-      : ROLE_ACCESS[role] || []
-  const allowedPaths = emailAccess
+  const allowedPaths = getAllowedPaths(user)
   const filteredNavigation = navigation
     .filter((item) => allowedPaths.includes(item.href))
     .filter((item) => {
@@ -108,7 +100,7 @@ export function DashboardSidebar({ user }: SidebarProps) {
               {user.first_name} {user.last_name}
             </p>
             <p className="truncate text-xs text-sidebar-foreground/60">
-              {roleLabels[role] || user.role}
+              {isRosterManager(user) ? "Roster Manager" : roleLabels[role] || user.role}
             </p>
           </div>
         </div>

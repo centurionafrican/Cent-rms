@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
-import { type User, ROLE_ACCESS } from "@/lib/db"
+import { type User, getAllowedPaths, isRosterManager } from "@/lib/db"
 import Image from "next/image"
 import {
   Menu,
@@ -45,6 +45,7 @@ const roleLabels: Record<string, string> = {
   manager: "Ops Manager",
   supervisor: "HR / Supervisor",
   coordinator: "Coordinator",
+  roster_manager: "Roster Manager",
 }
 
 const navigation = [
@@ -69,6 +70,7 @@ export function DashboardHeader({ user }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const displayName = `${user.first_name?.trim() || ""} ${user.last_name?.trim() || ""}`.trim() || user.email
   const userInitial = displayName.trim().charAt(0).toUpperCase()
+  const allowedPaths = getAllowedPaths(user)
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" })
@@ -101,18 +103,7 @@ export function DashboardHeader({ user }: HeaderProps) {
               </div>
             </div>
             <nav className="flex flex-col gap-1 p-3 overflow-y-auto">
-              {navigation.filter((item) => {
-                const email = user.email?.trim().toLowerCase()
-                const role = String(user.role || "").trim().toLowerCase()
-                const allowedPaths = role === "supervisor"
-                  ? ROLE_ACCESS[role] || []
-                  : email === "emmanuel.gashabuka@centurionafrica.rw"
-                    ? ["/dashboard", "/dashboard/clients", "/dashboard/guards", "/dashboard/sites"]
-                  : email === "peace.munganyinka@centurionafrica.rw"
-                    ? [...(ROLE_ACCESS[role] || []), "/dashboard/reports"]
-                    : ROLE_ACCESS[role] || []
-                return allowedPaths.includes(item.href)
-              }).map((item) => {
+              {navigation.filter((item) => allowedPaths.includes(item.href)).map((item) => {
                 const isActive = pathname === item.href
                 return (
                   <Link
@@ -156,7 +147,7 @@ export function DashboardHeader({ user }: HeaderProps) {
               <div className="flex flex-col">
                 <span>{user.first_name} {user.last_name}</span>
                 <span className="text-xs font-normal text-muted-foreground">
-                  {roleLabels[String(user.role || "").trim().toLowerCase()] || user.role}
+                  {isRosterManager(user) ? "Roster Manager" : roleLabels[String(user.role || "").trim().toLowerCase()] || user.role}
                 </span>
                 <span className="text-xs font-normal text-muted-foreground">
                   {user.email}
