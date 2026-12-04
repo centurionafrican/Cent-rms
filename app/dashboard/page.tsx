@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth"
-import { sql } from "@/lib/db"
+import { isRosterManager, sql } from "@/lib/db"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -101,6 +101,7 @@ export default async function DashboardPage() {
   const stats = await getDashboardStats()
   if (role === "coordinator") return <CoordinatorDashboard stats={stats} />
 
+  const isRosterView = session !== null && isRosterManager(session)
   const canAccess = (_path: string) => true
   const canMakeAssignments = role !== "supervisor"
   const showQuickActionCards = role !== "coordinator" && role !== "supervisor"
@@ -109,8 +110,8 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
-        <p className="text-muted-foreground">Current View / Main Account Default</p>
+        <h1 className="text-2xl font-bold text-foreground">{isRosterView ? "Roster Manager" : "Dashboard"}</h1>
+        <p className="text-muted-foreground">{isRosterView ? "Guards, assignments, leaves and reports in one view." : "Current View / Main Account Default"}</p>
       </div>
 
       {/* Stats Cards */}

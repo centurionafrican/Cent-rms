@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { DashboardSidebar } from "./dashboard/sidebar"
-import { ROLE_ACCESS } from "@/lib/db"
 import { DashboardHeader } from "./dashboard/header"
-import type { User } from "@/lib/db"
+import { getAllowedPaths, type User } from "@/lib/db"
 
 export function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
@@ -63,15 +62,7 @@ export function DashboardLayoutContent({ children }: { children: React.ReactNode
 
   useEffect(() => {
     if (!user || pathname === "/dashboard") return
-    const email = user.email?.trim().toLowerCase()
-    const role = String(user.role || "").trim().toLowerCase()
-    const allowedPaths = role === "supervisor"
-      ? ROLE_ACCESS[role] || []
-      : email === "emmanuel.gashabuka@centurionafrica.rw"
-        ? ["/dashboard", "/dashboard/clients", "/dashboard/guards", "/dashboard/sites"]
-      : email === "peace.munganyinka@centurionafrica.rw"
-        ? [...(ROLE_ACCESS[role] || []), "/dashboard/reports"]
-        : ROLE_ACCESS[role] || []
+    const allowedPaths = getAllowedPaths(user)
     const hasAccess = allowedPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`))
     if (!hasAccess) router.replace("/dashboard")
   }, [pathname, router, user])
@@ -81,15 +72,7 @@ export function DashboardLayoutContent({ children }: { children: React.ReactNode
   }
   if (!user) return null
 
-  const email = user.email?.trim().toLowerCase()
-  const role = String(user.role || "").trim().toLowerCase()
-  const allowedPaths = role === "supervisor"
-    ? ROLE_ACCESS[role] || []
-    : email === "emmanuel.gashabuka@centurionafrica.rw"
-      ? ["/dashboard", "/dashboard/clients", "/dashboard/guards", "/dashboard/sites"]
-      : email === "peace.munganyinka@centurionafrica.rw"
-        ? [...(ROLE_ACCESS[role] || []), "/dashboard/reports"]
-        : ROLE_ACCESS[role] || []
+  const allowedPaths = getAllowedPaths(user)
   if (pathname !== "/dashboard" && !allowedPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
     return null
   }

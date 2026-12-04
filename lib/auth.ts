@@ -1,6 +1,6 @@
 import { cookies, headers } from "next/headers"
 import { NextResponse } from "next/server"
-import { ROLE_ACCESS, sql, type User } from "./db"
+import { getAllowedPaths, sql, type User } from "./db"
 import bcrypt from "bcryptjs"
 
 /**
@@ -36,18 +36,7 @@ export async function getSession(): Promise<User | null> {
 }
 
 export function canAccessReports(user: User): boolean {
-  const email = user.email?.trim().toLowerCase()
-  const role = String(user.role || "").trim().toLowerCase()
-  const rolePaths = ROLE_ACCESS[role] || []
-  const allowedPaths = role === "supervisor"
-    ? rolePaths
-    : email === "emmanuel.gashabuka@centurionafrica.rw"
-      ? ["/dashboard", "/dashboard/clients", "/dashboard/guards", "/dashboard/sites"]
-      : email === "peace.munganyinka@centurionafrica.rw"
-        ? [...rolePaths, "/dashboard/reports"]
-        : rolePaths
-
-  return allowedPaths.includes("/dashboard/reports")
+  return getAllowedPaths(user).includes("/dashboard/reports")
 }
 
 export async function getReportAccessResponse(): Promise<NextResponse | null> {
