@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server"
-import { sql } from "@/lib/db"
+import { isRosterManager, sql } from "@/lib/db"
 import { getSession } from "@/lib/auth"
 
 const PLANNING_ROLES = ["coordinator", "roster_manager", "admin"]
-const DELETE_ROLES = ["roster_manager", "admin"]
 
 // GET — staff see every off day with its approval status; a guard sees only their approved offs
 export async function GET(request: Request) {
@@ -68,7 +67,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const user = await getSession()
-    if (!user || !PLANNING_ROLES.includes(user.role)) {
+    if (!user || !(PLANNING_ROLES.includes(user.role) || isRosterManager(user))) {
       return NextResponse.json({ error: "Only coordinators and Roster Managers can plan offs" }, { status: 403 })
     }
 
@@ -127,16 +126,21 @@ export async function POST(request: Request) {
   }
 }
 
-// DELETE — remove a specific off day
+// DELETE — roster managers and admins remove any off day; anyone else only removes off days they planned
 export async function DELETE(request: Request) {
   try {
     const user = await getSession()
-    if (!user || !DELETE_ROLES.includes(user.role)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 })
-    }
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     const { searchParams } = new URL(request.url)
     const id = searchParams.get("id")
     if (!id) return NextResponse.json({ error: "id required" }, { status: 400 })
+    const [off] = await sql`SELECT submitted_by FROM guard_offs WHERE id = ${Number(id)}`
+    if (!off) return NextResponse.json({ error: "Off day not found" }, { status: 404 })
+    const canRemoveAny = isRosterManager(user) || user.role === "admin"
+    const isOwnPlan = Number(off.submitted_by) === Number(user.id)
+    if (!canRemoveAny && !isOwnPlan) {
+      return NextResponse.json({ error: "You can only remove off days you planned" }, { status: 403 })
+    }
     await sql`DELETE FROM guard_offs WHERE id = ${Number(id)}`
     return NextResponse.json({ success: true })
   } catch (error) {

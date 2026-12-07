@@ -29,6 +29,7 @@ interface GuardOff {
   created_at: string
   status: string
   rejection_reason: string | null
+  submitted_by: number | null
 }
 
 interface Guard {
@@ -71,6 +72,7 @@ export default function GuardOffsPage() {
   const canVerify = isRoster || sessionRole === "admin"
   const canApprove = sessionRole === "operations_manager" || sessionRole === "admin"
   const canReject = canVerify || canApprove
+  const canRemove = (off: GuardOff) => canVerify || off.submitted_by === session?.id
   const [guards, setGuards]               = useState<Guard[]>([])
   const [filterGuardId, setFilterGuardId] = useState("")
   const [search, setSearch]               = useState("")
@@ -197,8 +199,13 @@ export default function GuardOffsPage() {
 
   async function deleteOff() {
     if (!deleteId) return
-    await fetch(`/api/guard-offs?id=${deleteId}`, { method: "DELETE" })
+    const res = await fetch(`/api/guard-offs?id=${deleteId}`, { method: "DELETE" })
     setDeleteId(null)
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}))
+      alert(d.error || "Failed to remove off day")
+      return
+    }
     mutate(`/api/guard-offs?limit=500${guardParam}`)
   }
 
@@ -360,7 +367,7 @@ export default function GuardOffsPage() {
                                 {(off.status === "pending_verification" || off.status === "verified") && canReject && (
                                   <Button size="sm" variant="ghost" className="h-7 text-muted-foreground hover:text-destructive" onClick={() => updateStatus(off.id, "reject")}>Reject</Button>
                                 )}
-                                {canVerify && (
+                                {canRemove(off) && (
                                   <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => setDeleteId(off.id)}>
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </Button>
