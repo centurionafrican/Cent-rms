@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { CalendarOff, Plus, Trash2, Search, ChevronLeft, ChevronRight, Calendar } from "lucide-react"
+import { isRosterManager, type User } from "@/lib/db"
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
@@ -26,6 +27,8 @@ interface GuardOff {
   reason: string
   notes: string | null
   created_at: string
+  status: string
+  rejection_reason: string | null
 }
 
 interface Guard {
@@ -45,6 +48,13 @@ const REASON_COLORS: Record<string, string> = {
   "Other":          "bg-gray-50 text-gray-600 border-gray-200",
 }
 
+const STATUS_META: Record<string, { label: string; className: string }> = {
+  pending_verification: { label: "Pending verification", className: "bg-amber-50 text-amber-700 border-amber-200" },
+  verified:             { label: "Awaiting approval",    className: "bg-blue-50 text-blue-700 border-blue-200" },
+  approved:             { label: "Approved",             className: "bg-green-50 text-green-700 border-green-200" },
+  rejected:             { label: "Rejected",             className: "bg-red-50 text-red-700 border-red-200" },
+}
+
 function getDaysInMonth(year: number, month: number) {
   return new Date(year, month + 1, 0).getDate()
 }
@@ -54,7 +64,13 @@ function getFirstDayOfMonth(year: number, month: number) {
 }
 
 export default function GuardOffsPage() {
-  const [currentUser, setCurrentUser]     = useState<{ role: string } | null>(null)
+  const { data: session } = useSWR<{ id: number; email: string; role: User["role"] }>("/api/session", fetcher)
+  const sessionRole = session?.role ?? ""
+  const isRoster = session ? isRosterManager(session) : false
+  const canPlan = isRoster || ["coordinator", "admin"].includes(sessionRole)
+  const canVerify = isRoster || sessionRole === "admin"
+  const canApprove = sessionRole === "operations_manager" || sessionRole === "admin"
+  const canReject = canVerify || canApprove
   const [guards, setGuards]               = useState<Guard[]>([])
   const [filterGuardId, setFilterGuardId] = useState("")
   const [search, setSearch]               = useState("")
@@ -83,18 +99,13 @@ export default function GuardOffsPage() {
   )
 
   useEffect(() => {
-    // If already on dashboard, user is authenticated - assume admin role for roster management
-    if (!currentUser) {
-      setCurrentUser({ id: 0, email: "", role: "admin" })
-    }
     fetch("/api/guards?limit=500").then((r) => r.json()).then((d) => {
       const g = Array.isArray(d) ? d : d.guards ?? []
       setGuards(g.filter((x: Guard) => x.status === "active"))
     }).catch(() => {})
   }, [])
 
-  // Always show manage buttons - user is authenticated since they're on dashboard
-  const canManage = true
+  const canManage = canPlan || canVerify || canApprove
 
   const filtered = offs.filter((o) => {
     if (search && !o.guard_name.toLowerCase().includes(search.toLowerCase()) && !o.reason.toLowerCase().includes(search.toLowerCase())) return false
@@ -164,6 +175,26 @@ export default function GuardOffsPage() {
     }
   }
 
+  async function updateStatus(id: number, action: "verify" | "approve" | "reject") {
+    let reason: string | undefined
+    if (action === "reject") {
+      const entered = window.prompt("Reason for rejecting this off day (optional)")
+      if (entered === null) return
+      reason = entered
+    }
+    const res = await fetch(`/api/guard-offs/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, reason }),
+    })
+    if (res.ok) {
+      mutate(`/api/guard-offs?limit=500${guardParam}`)
+    } else {
+      const d = await res.json()
+      alert(d.error || "Failed")
+    }
+  }
+
   async function deleteOff() {
     if (!deleteId) return
     await fetch(`/api/guard-offs?id=${deleteId}`, { method: "DELETE" })
@@ -190,7 +221,7 @@ export default function GuardOffsPage() {
               <Calendar className="h-3.5 w-3.5" />Calendar
             </button>
           </div>
-          {canManage && (
+          {canPlan && (
             <Button onClick={() => setIsOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />Plan Off Day
             </Button>
@@ -279,6 +310,7 @@ export default function GuardOffsPage() {
                       <TableHead>Day</TableHead>
                       <TableHead>Type</TableHead>
                       <TableHead>Notes</TableHead>
+                      <TableHead>Status</TableHead>
                       {canManage && <TableHead className="text-right">Actions</TableHead>}
                     </TableRow>
                   </TableHeader>
@@ -311,11 +343,29 @@ export default function GuardOffsPage() {
                             <Badge variant="outline" className={REASON_COLORS[off.reason] ?? ""}>{off.reason}</Badge>
                           </TableCell>
                           <TableCell className="text-sm text-muted-foreground max-w-[180px] truncate">{off.notes ?? "—"}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline" title={off.rejection_reason ?? undefined} className={STATUS_META[off.status]?.className ?? ""}>
+                              {STATUS_META[off.status]?.label ?? off.status}
+                            </Badge>
+                          </TableCell>
                           {canManage && (
                             <TableCell className="text-right">
-                              <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => setDeleteId(off.id)}>
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
+                              <div className="flex justify-end gap-1">
+                                {off.status === "pending_verification" && canVerify && (
+                                  <Button size="sm" variant="outline" className="h-7" onClick={() => updateStatus(off.id, "verify")}>Verify</Button>
+                                )}
+                                {off.status === "verified" && canApprove && (
+                                  <Button size="sm" variant="outline" className="h-7" onClick={() => updateStatus(off.id, "approve")}>Approve</Button>
+                                )}
+                                {(off.status === "pending_verification" || off.status === "verified") && canReject && (
+                                  <Button size="sm" variant="ghost" className="h-7 text-muted-foreground hover:text-destructive" onClick={() => updateStatus(off.id, "reject")}>Reject</Button>
+                                )}
+                                {canVerify && (
+                                  <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => setDeleteId(off.id)}>
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
+                              </div>
                             </TableCell>
                           )}
                         </TableRow>
@@ -334,7 +384,7 @@ export default function GuardOffsPage() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Plan Off Day(s)</DialogTitle>
-            <DialogDescription>Schedule one or more off days for a guard. The guard will be notified by email.</DialogDescription>
+            <DialogDescription>Schedule one or more off days for a guard. A Roster Manager verifies them, the Operations Manager approves them, and the guard is notified once approved.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">

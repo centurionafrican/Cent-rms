@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server"
 import { sql } from "@/lib/db"
 import { getSession } from "@/lib/auth"
-import { sendEmail, guardOffNotificationEmail } from "@/lib/email"
 
-// GET — list offs (roster_manager sees all, guard sees their own)
-// Staff can see all guard offs
+const PLANNING_ROLES = ["coordinator", "roster_manager", "admin"]
+const DELETE_ROLES = ["roster_manager", "admin"]
+
+// GET — staff see every off day with its approval status; a guard sees only their approved offs
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
@@ -13,20 +14,18 @@ export async function GET(request: Request) {
     const to      = searchParams.get("to")
     const user = await getSession()
 
-    if (user && user.role === "guard") {
-      // Guard sees only their own offs
+    if (user && String(user.role) === "guard") {
       const guard = await sql`SELECT id FROM guards WHERE user_id = ${user.id} LIMIT 1`
       if (!guard.length) return NextResponse.json([])
       const rows = await sql`
         SELECT go.*, g.first_name || ' ' || g.last_name AS guard_name
         FROM guard_offs go JOIN guards g ON g.id = go.guard_id
-        WHERE go.guard_id = ${guard[0].id}
+        WHERE go.guard_id = ${guard[0].id} AND go.status = 'approved'
         ORDER BY go.date DESC
       `
       return NextResponse.json(rows)
     }
 
-    // Staff — can filter by guard / date range
     let rows
     if (guardId && from && to) {
       rows = await sql`
@@ -65,23 +64,20 @@ export async function GET(request: Request) {
   }
 }
 
-// POST — roster manager or admin creates off day(s)
+// POST — coordinators, roster managers and admins plan off day(s); each starts as pending verification
 export async function POST(request: Request) {
   try {
     const user = await getSession()
-    if (!user || !["roster_manager", "admin"].includes(user.role)) {
-      return NextResponse.json({ error: "Only Roster Managers can plan offs" }, { status: 403 })
+    if (!user || !PLANNING_ROLES.includes(user.role)) {
+      return NextResponse.json({ error: "Only coordinators and Roster Managers can plan offs" }, { status: 403 })
     }
 
     const body = await request.json()
-    // Support single off, bulk { guard_id, dates: [], reason, notes }, or range { guard_id, start_date, end_date, reason, notes }
     const { guard_id, dates, date, start_date, end_date, reason, notes } = body
-    
-    // Build dates array from different input modes
+
     let datesArray: string[] = []
-    
+
     if (start_date && end_date) {
-      // Date range mode - generate all dates in the range
       const start = new Date(start_date)
       const finish = new Date(end_date)
       const current = new Date(start)
@@ -90,7 +86,6 @@ export async function POST(request: Request) {
         current.setDate(current.getDate() + 1)
       }
     } else {
-      // Single dates mode
       datesArray = dates ?? (date ? [date] : [])
     }
 
@@ -98,38 +93,31 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "guard_id, at least one date, and reason are required" }, { status: 400 })
     }
 
-    const [guard] = await sql`SELECT * FROM guards WHERE id = ${guard_id}`
+    const [guard] = await sql`SELECT id FROM guards WHERE id = ${guard_id}`
     if (!guard) return NextResponse.json({ error: "Guard not found" }, { status: 404 })
 
     const created = []
     for (const d of datesArray) {
       try {
         const [row] = await sql`
-          INSERT INTO guard_offs (guard_id, date, start_date, end_date, reason, notes, created_by)
-          VALUES (${guard_id}, ${d}::date, ${start_date || null}, ${end_date || null}, ${reason.trim()}, ${notes ?? null}, ${user.id})
-          ON CONFLICT (guard_id, date) DO UPDATE SET reason = EXCLUDED.reason, notes = EXCLUDED.notes, start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date
+          INSERT INTO guard_offs (guard_id, date, start_date, end_date, reason, notes, created_by, status, submitted_by)
+          VALUES (${guard_id}, ${d}::date, ${start_date || null}, ${end_date || null}, ${reason.trim()}, ${notes ?? null}, ${user.id}, 'pending_verification', ${user.id})
+          ON CONFLICT (guard_id, date) DO UPDATE SET
+            reason = EXCLUDED.reason,
+            notes = EXCLUDED.notes,
+            start_date = EXCLUDED.start_date,
+            end_date = EXCLUDED.end_date,
+            status = 'pending_verification',
+            submitted_by = EXCLUDED.submitted_by,
+            verified_by = NULL,
+            verified_at = NULL,
+            approved_by = NULL,
+            approved_at = NULL,
+            rejection_reason = NULL
           RETURNING *
         `
         created.push(row)
       } catch { /* skip duplicates */ }
-    }
-
-    // Notify guard by email if they have one
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://centuriongrp.rw"
-    if (guard.email && created.length > 0) {
-      for (const off of created) {
-        await sendEmail({
-          to: guard.email,
-          subject: `Day Off Scheduled — ${new Date(off.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`,
-          html: guardOffNotificationEmail({
-            guardName: `${guard.first_name} ${guard.last_name}`,
-            date: off.date,
-            reason: off.reason,
-            notes: off.notes ?? undefined,
-            portalUrl: `${appUrl}/guard-portal`,
-          }),
-        })
-      }
     }
 
     return NextResponse.json({ created: created.length, offs: created }, { status: 201 })
@@ -143,7 +131,7 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const user = await getSession()
-    if (!user || !["roster_manager", "admin"].includes(user.role)) {
+    if (!user || !DELETE_ROLES.includes(user.role)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 })
     }
     const { searchParams } = new URL(request.url)
