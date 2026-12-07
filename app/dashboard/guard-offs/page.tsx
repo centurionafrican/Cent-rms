@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { CalendarOff, Plus, Trash2, Search, ChevronLeft, ChevronRight, Calendar } from "lucide-react"
+import { isRosterManager, type User } from "@/lib/db"
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
@@ -26,6 +27,9 @@ interface GuardOff {
   reason: string
   notes: string | null
   created_at: string
+  status: string
+  rejection_reason: string | null
+  submitted_by: number | null
 }
 
 interface Guard {
@@ -45,6 +49,55 @@ const REASON_COLORS: Record<string, string> = {
   "Other":          "bg-gray-50 text-gray-600 border-gray-200",
 }
 
+const STATUS_META: Record<string, { label: string; className: string }> = {
+  pending_verification: { label: "Pending verification", className: "bg-amber-50 text-amber-700 border-amber-200" },
+  verified:             { label: "Awaiting approval",    className: "bg-blue-50 text-blue-700 border-blue-200" },
+  approved:             { label: "Approved",             className: "bg-green-50 text-green-700 border-green-200" },
+  rejected:             { label: "Rejected",             className: "bg-red-50 text-red-700 border-red-200" },
+}
+
+interface OffGroup {
+  key: string
+  first: GuardOff
+  rows: GuardOff[]
+}
+
+// Rows created by one plan share guard, type, notes, status and range, so they collapse into one listed plan.
+function groupOffs(offs: GuardOff[]): OffGroup[] {
+  const groups = new Map<string, OffGroup>()
+  for (const off of offs) {
+    const isRange = Boolean(off.start_date && off.end_date && off.start_date !== off.end_date)
+    const key = [
+      off.guard_id,
+      off.reason,
+      off.notes ?? "",
+      off.status,
+      off.start_date ?? "",
+      off.end_date ?? "",
+      isRange ? "" : off.created_at,
+    ].join("|")
+    const existing = groups.get(key)
+    if (existing) existing.rows.push(off)
+    else groups.set(key, { key, first: off, rows: [off] })
+  }
+  return [...groups.values()].map((group) => ({
+    ...group,
+    rows: [...group.rows].sort((a, b) => a.date.localeCompare(b.date)),
+  }))
+}
+
+function formatShortDate(value: string, withYear = false) {
+  return new Date(value).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(withYear ? { year: "numeric" } : {}),
+  })
+}
+
+function weekdayName(value: string) {
+  return new Date(value).toLocaleDateString("en-US", { weekday: "long" })
+}
+
 function getDaysInMonth(year: number, month: number) {
   return new Date(year, month + 1, 0).getDate()
 }
@@ -54,7 +107,14 @@ function getFirstDayOfMonth(year: number, month: number) {
 }
 
 export default function GuardOffsPage() {
-  const [currentUser, setCurrentUser]     = useState<{ role: string } | null>(null)
+  const { data: session } = useSWR<{ id: number; email: string; role: User["role"] }>("/api/session", fetcher)
+  const sessionRole = session?.role ?? ""
+  const isRoster = session ? isRosterManager(session) : false
+  const canPlan = isRoster || ["coordinator", "admin"].includes(sessionRole)
+  const canVerify = isRoster || sessionRole === "admin"
+  const canApprove = sessionRole === "operations_manager" || sessionRole === "admin"
+  const canReject = canVerify || canApprove
+  const canRemove = (off: GuardOff) => canVerify || off.submitted_by === session?.id
   const [guards, setGuards]               = useState<Guard[]>([])
   const [filterGuardId, setFilterGuardId] = useState("")
   const [search, setSearch]               = useState("")
@@ -73,7 +133,7 @@ export default function GuardOffsPage() {
   const [formReason, setFormReason]   = useState("Day Off")
   const [formNotes, setFormNotes]     = useState("")
   const [submitting, setSubmitting]   = useState(false)
-  const [deleteId, setDeleteId]       = useState<number | null>(null)
+  const [deleteIds, setDeleteIds]     = useState<number[] | null>(null)
 
   const guardParam = filterGuardId ? `&guard_id=${filterGuardId}` : ""
   const { data: offs = [], isLoading } = useSWR<GuardOff[]>(
@@ -83,23 +143,20 @@ export default function GuardOffsPage() {
   )
 
   useEffect(() => {
-    // If already on dashboard, user is authenticated - assume admin role for roster management
-    if (!currentUser) {
-      setCurrentUser({ id: 0, email: "", role: "admin" })
-    }
     fetch("/api/guards?limit=500").then((r) => r.json()).then((d) => {
       const g = Array.isArray(d) ? d : d.guards ?? []
       setGuards(g.filter((x: Guard) => x.status === "active"))
     }).catch(() => {})
   }, [])
 
-  // Always show manage buttons - user is authenticated since they're on dashboard
-  const canManage = true
+  const canManage = canPlan || canVerify || canApprove
 
   const filtered = offs.filter((o) => {
     if (search && !o.guard_name.toLowerCase().includes(search.toLowerCase()) && !o.reason.toLowerCase().includes(search.toLowerCase())) return false
     return true
   })
+
+  const offGroups = groupOffs(filtered)
 
   // Calendar helpers
   const calDays = getDaysInMonth(calYear, calMonth)
@@ -164,10 +221,41 @@ export default function GuardOffsPage() {
     }
   }
 
+  async function updateStatus(ids: number[], action: "verify" | "approve" | "reject") {
+    let reason: string | undefined
+    if (action === "reject") {
+      const entered = window.prompt("Reason for rejecting this off day (optional)")
+      if (entered === null) return
+      reason = entered
+    }
+    const responses = await Promise.all(
+      ids.map((id) =>
+        fetch(`/api/guard-offs/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, reason }),
+        })
+      )
+    )
+    const failed = responses.find((res) => !res.ok)
+    if (failed) {
+      const d = await failed.json().catch(() => ({}))
+      alert(d.error || "Failed")
+    }
+    mutate(`/api/guard-offs?limit=500${guardParam}`)
+  }
+
   async function deleteOff() {
-    if (!deleteId) return
-    await fetch(`/api/guard-offs?id=${deleteId}`, { method: "DELETE" })
-    setDeleteId(null)
+    if (!deleteIds) return
+    const responses = await Promise.all(
+      deleteIds.map((id) => fetch(`/api/guard-offs?id=${id}`, { method: "DELETE" }))
+    )
+    setDeleteIds(null)
+    const failed = responses.find((res) => !res.ok)
+    if (failed) {
+      const d = await failed.json().catch(() => ({}))
+      alert(d.error || "Failed to remove off day")
+    }
     mutate(`/api/guard-offs?limit=500${guardParam}`)
   }
 
@@ -190,7 +278,7 @@ export default function GuardOffsPage() {
               <Calendar className="h-3.5 w-3.5" />Calendar
             </button>
           </div>
-          {canManage && (
+          {canPlan && (
             <Button onClick={() => setIsOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />Plan Off Day
             </Button>
@@ -213,7 +301,7 @@ export default function GuardOffsPage() {
             ))}
           </SelectContent>
         </Select>
-        <span className="text-sm text-muted-foreground">{filtered.length} off day{filtered.length !== 1 ? "s" : ""}</span>
+        <span className="text-sm text-muted-foreground">{offGroups.length} plan{offGroups.length !== 1 ? "s" : ""}</span>
       </div>
 
       {viewMode === "calendar" ? (
@@ -279,43 +367,66 @@ export default function GuardOffsPage() {
                       <TableHead>Day</TableHead>
                       <TableHead>Type</TableHead>
                       <TableHead>Notes</TableHead>
+                      <TableHead>Status</TableHead>
                       {canManage && <TableHead className="text-right">Actions</TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filtered.map((off, idx) => {
-                      const d = new Date(off.date)
-                      const isWeekend = d.getDay() === 0 || d.getDay() === 6
+                    {offGroups.map((group, idx) => {
+                      const { first, rows } = group
+                      const ids = rows.map((row) => row.id)
+                      const isRange = Boolean(first.start_date && first.end_date && first.start_date !== first.end_date)
                       return (
-                        <TableRow key={off.id}>
+                        <TableRow key={group.key}>
                           <TableCell className="text-muted-foreground text-xs font-mono">{idx + 1}</TableCell>
-                          <TableCell className="font-medium">{off.guard_name}</TableCell>
+                          <TableCell className="font-medium">{first.guard_name}</TableCell>
                           <TableCell className="text-sm whitespace-nowrap">
-                            {off.start_date && off.end_date && off.start_date !== off.end_date ? (
+                            {isRange ? (
                               <div>
-                                <span className="font-medium">{new Date(off.start_date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+                                <span className="font-medium">{formatShortDate(first.start_date ?? first.date)}</span>
                                 <span className="text-muted-foreground mx-1">to</span>
-                                <span className="font-medium">{new Date(off.end_date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
+                                <span className="font-medium">{formatShortDate(first.end_date ?? first.date, true)}</span>
                               </div>
                             ) : (
-                              d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+                              <div className="flex flex-wrap gap-x-2">
+                                {rows.map((row) => (
+                                  <span key={row.id} className="font-medium">{formatShortDate(row.date, true)}</span>
+                                ))}
+                              </div>
                             )}
                           </TableCell>
-                          <TableCell>
-                            <span className={`text-xs font-medium ${isWeekend ? "text-primary" : "text-muted-foreground"}`}>
-                              {d.toLocaleDateString("en-US", { weekday: "long" })}
-                              {isWeekend && " (Weekend)"}
-                            </span>
+                          <TableCell className="text-xs font-medium text-muted-foreground">
+                            {isRange
+                              ? `${rows.length} day${rows.length !== 1 ? "s" : ""}`
+                              : rows.map((row) => weekdayName(row.date)).join(", ")}
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className={REASON_COLORS[off.reason] ?? ""}>{off.reason}</Badge>
+                            <Badge variant="outline" className={REASON_COLORS[first.reason] ?? ""}>{first.reason}</Badge>
                           </TableCell>
-                          <TableCell className="text-sm text-muted-foreground max-w-[180px] truncate">{off.notes ?? "—"}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground max-w-[180px] truncate">{first.notes ?? "—"}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline" title={first.rejection_reason ?? undefined} className={STATUS_META[first.status]?.className ?? ""}>
+                              {STATUS_META[first.status]?.label ?? first.status}
+                            </Badge>
+                          </TableCell>
                           {canManage && (
                             <TableCell className="text-right">
-                              <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => setDeleteId(off.id)}>
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
+                              <div className="flex justify-end gap-1">
+                                {first.status === "pending_verification" && canVerify && (
+                                  <Button size="sm" variant="outline" className="h-7" onClick={() => updateStatus(ids, "verify")}>Verify</Button>
+                                )}
+                                {first.status === "verified" && canApprove && (
+                                  <Button size="sm" variant="outline" className="h-7" onClick={() => updateStatus(ids, "approve")}>Approve</Button>
+                                )}
+                                {(first.status === "pending_verification" || first.status === "verified") && canReject && (
+                                  <Button size="sm" variant="ghost" className="h-7 text-muted-foreground hover:text-destructive" onClick={() => updateStatus(ids, "reject")}>Reject</Button>
+                                )}
+                                {canRemove(first) && (
+                                  <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => setDeleteIds(ids)}>
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
+                              </div>
                             </TableCell>
                           )}
                         </TableRow>
@@ -334,7 +445,7 @@ export default function GuardOffsPage() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Plan Off Day(s)</DialogTitle>
-            <DialogDescription>Schedule one or more off days for a guard. The guard will be notified by email.</DialogDescription>
+            <DialogDescription>Schedule one or more off days for a guard. A Roster Manager verifies them, the Operations Manager approves them, and the guard is notified once approved.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
@@ -438,7 +549,7 @@ export default function GuardOffsPage() {
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={!!deleteId} onOpenChange={(o) => { if (!o) setDeleteId(null) }}>
+      <AlertDialog open={!!deleteIds} onOpenChange={(o) => { if (!o) setDeleteIds(null) }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove Off Day?</AlertDialogTitle>
