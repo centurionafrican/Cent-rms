@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { sql, isRosterManager, type User } from "@/lib/db"
 import { getSession } from "@/lib/auth"
 import { sendEmail, guardOffNotificationEmail } from "@/lib/email"
+import { notifyOffDayRequest } from "@/lib/notifications"
 
 type OffAction = "verify" | "approve" | "reject"
 const ACTIONS: OffAction[] = ["verify", "approve", "reject"]
@@ -50,6 +51,23 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     if (!updated) {
       return NextResponse.json({ error: "This off day is not waiting for that step" }, { status: 409 })
+    }
+
+    if (action === "verify") {
+      try {
+        const [guard] = await sql`SELECT first_name, last_name FROM guards WHERE id = ${updated.guard_id}`
+        const [requester] = await sql`SELECT first_name FROM users WHERE id = ${updated.submitted_by}`
+        await notifyOffDayRequest({
+          stage: "approve",
+          requestId: updated.id,
+          requesterName: requester?.first_name ?? "A coordinator",
+          guardName: guard ? `${guard.first_name} ${guard.last_name}` : "A guard",
+          reason: updated.reason,
+          dates: [new Date(updated.date).toISOString().split("T")[0]],
+        })
+      } catch (error) {
+        console.error("[guard-offs PATCH] operations manager notification failed", error)
+      }
     }
 
     if (action === "approve") {
