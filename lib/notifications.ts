@@ -1,17 +1,11 @@
-// Notification service for SMS and Email
+// Notification service for SMS and approval-workflow emails.
+// Email is sent through lib/email (Microsoft Graph), the same sender used across the app.
 // SMS: Used for guard assignment notifications
-// Email: Used for approval workflow notifications
 
 import { sql } from "@/lib/db"
+import { sendEmail } from "@/lib/email"
 
-// SMS Provider interface - can be implemented with Twilio, Africa's Talking, etc.
 interface SMSResult {
-  success: boolean
-  messageId?: string
-  error?: string
-}
-
-interface EmailResult {
   success: boolean
   messageId?: string
   error?: string
@@ -22,8 +16,7 @@ interface EmailResult {
 // SMS_API_KEY: API key for the SMS provider
 // SMS_SENDER_ID: Sender ID for SMS
 
-// Environment variables for Email provider
-// SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, EMAIL_FROM
+type ApprovalRequestType = "leave" | "assignment_change" | "off_day"
 
 /**
  * Send SMS to a phone number
@@ -80,48 +73,6 @@ export async function sendSMS(phone: string, message: string): Promise<SMSResult
 }
 
 /**
- * Send Email notification
- */
-export async function sendEmail(to: string, subject: string, html: string): Promise<EmailResult> {
-  const smtpHost = process.env.SMTP_HOST
-  
-  console.log(`[Email] Sending to ${to}: ${subject}`)
-  
-  if (!smtpHost || !process.env.SMTP_USER) {
-    // Mock mode for development
-    console.log(`[Email Mock] Would send to ${to}: ${subject}`)
-    return { success: true, messageId: `mock-email-${Date.now()}` }
-  }
-  
-  try {
-    // Using nodemailer-style SMTP
-    const nodemailer = await import("nodemailer")
-    
-    const transporter = nodemailer.createTransport({
-      host: smtpHost,
-      port: parseInt(process.env.SMTP_PORT || "587"),
-      secure: process.env.SMTP_SECURE === "true",
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    })
-    
-    const info = await transporter.sendMail({
-      from: process.env.EMAIL_FROM || "noreply@centurion-rms.com",
-      to,
-      subject,
-      html,
-    })
-    
-    return { success: true, messageId: info.messageId }
-  } catch (error) {
-    console.error("[Email Error]", error)
-    return { success: false, error: "Failed to send email" }
-  }
-}
-
-/**
  * Notify guard of new assignment via SMS
  */
 export async function notifyGuardAssignment(
@@ -161,10 +112,44 @@ export async function getUsersByRole(role: string): Promise<Array<{ id: number; 
 }
 
 /**
+ * Email every user with the given role
+ */
+export async function notifyUsersByRole(
+  role: string,
+  subject: string,
+  html: string
+): Promise<{ sent: number; failed: number }> {
+  const recipients = await getUsersByRole(role)
+  let sent = 0
+  let failed = 0
+
+  for (const recipient of recipients) {
+    const result = await sendEmail({ to: recipient.email, subject, html })
+    if (result.success) {
+      sent++
+    } else {
+      failed++
+    }
+  }
+
+  console.log(`[Notification] ${role}: Sent ${sent}, Failed ${failed}`)
+  return { sent, failed }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+}
+
+/**
  * Notify next approver in workflow
  */
 export async function notifyApprovalRequest(
-  requestType: "leave" | "assignment_change",
+  requestType: ApprovalRequestType,
   requestId: number,
   nextApproverRole: string,
   requesterName: string,
@@ -184,9 +169,16 @@ export async function notifyApprovalRequest(
     coceo: "Co-CEO",
   }
   
-  const requestTypeLabels: Record<string, string> = {
+  const requestTypeLabels: Record<ApprovalRequestType, string> = {
     leave: "Leave Request",
     assignment_change: "Assignment Change Request",
+    off_day: "Off Day Plan",
+  }
+
+  const reviewPaths: Record<ApprovalRequestType, string> = {
+    leave: "leaves",
+    assignment_change: "assignment-change-requests",
+    off_day: "guard-offs",
   }
   
   const subject = `Action Required: ${requestTypeLabels[requestType]} Pending Your Approval`
@@ -222,7 +214,7 @@ export async function notifyApprovalRequest(
           
           <p>Please log in to the RMS system to review and approve or reject this request.</p>
           
-          <a href="${process.env.NEXT_PUBLIC_APP_URL || "https://centurion-rms.vercel.app"}/dashboard/${requestType === "leave" ? "leaves" : "assignment-change-requests"}" class="button">
+          <a href="${process.env.NEXT_PUBLIC_APP_URL || "https://centurion-rms.vercel.app"}/dashboard/${reviewPaths[requestType]}" class="button">
             Review Request
           </a>
         </div>
@@ -239,7 +231,7 @@ export async function notifyApprovalRequest(
   let failed = 0
   
   for (const approver of approvers) {
-    const result = await sendEmail(approver.email, subject, html)
+    const result = await sendEmail({ to: approver.email, subject, html })
     if (result.success) {
       sent++
     } else {
@@ -249,4 +241,30 @@ export async function notifyApprovalRequest(
   
   console.log(`[Notification] ${requestTypeLabels[requestType]} #${requestId}: Sent ${sent}, Failed ${failed}`)
   return { sent, failed }
+}
+
+function formatDateSpan(dates: string[]): string {
+  const sorted = [...dates].sort()
+  const formatDate = (date: string) =>
+    new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+
+  if (sorted.length === 0) return ""
+  if (sorted.length === 1) return formatDate(sorted[0])
+  return `${formatDate(sorted[0])} to ${formatDate(sorted[sorted.length - 1])}, ${sorted.length} days`
+}
+
+/**
+ * Notify the next role in the off-day workflow: Roster Manager after planning, Operations Manager after verification
+ */
+export async function notifyOffDayRequest(input: {
+  stage: "verify" | "approve"
+  requestId: number
+  requesterName: string
+  guardName: string
+  reason: string
+  dates: string[]
+}): Promise<{ sent: number; failed: number }> {
+  const approverRole = input.stage === "verify" ? "roster_manager" : "operations_manager"
+  const details = `${escapeHtml(input.guardName)}: ${escapeHtml(input.reason)} (${escapeHtml(formatDateSpan(input.dates))})`
+  return notifyApprovalRequest("off_day", input.requestId, approverRole, escapeHtml(input.requesterName), details)
 }

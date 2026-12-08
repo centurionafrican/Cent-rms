@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { isRosterManager, sql } from "@/lib/db"
 import { getSession } from "@/lib/auth"
+import { notifyOffDayRequest } from "@/lib/notifications"
 
 const PLANNING_ROLES = ["coordinator", "roster_manager", "admin"]
 
@@ -92,7 +93,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "guard_id, at least one date, and reason are required" }, { status: 400 })
     }
 
-    const [guard] = await sql`SELECT id FROM guards WHERE id = ${guard_id}`
+    const [guard] = await sql`SELECT id, first_name, last_name FROM guards WHERE id = ${guard_id}`
     if (!guard) return NextResponse.json({ error: "Guard not found" }, { status: 404 })
 
     const created = []
@@ -117,6 +118,22 @@ export async function POST(request: Request) {
         `
         created.push(row)
       } catch { /* skip duplicates */ }
+    }
+
+    if (created.length > 0) {
+      try {
+        const [requester] = await sql`SELECT first_name FROM users WHERE id = ${user.id}`
+        await notifyOffDayRequest({
+          stage: "verify",
+          requestId: created[0].id,
+          requesterName: requester?.first_name ?? "A coordinator",
+          guardName: `${guard.first_name} ${guard.last_name}`,
+          reason: reason.trim(),
+          dates: datesArray,
+        })
+      } catch (error) {
+        console.error("[guard-offs POST] roster manager notification failed", error)
+      }
     }
 
     return NextResponse.json({ created: created.length, offs: created }, { status: 201 })
