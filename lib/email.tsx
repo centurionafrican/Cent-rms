@@ -328,18 +328,24 @@ export function assignmentChangedGuardEmail(data: {
 
 export function guardOffNotificationEmail(data: {
   guardName: string
-  date: string
+  dates: string[]
   reason: string
   notes?: string
   portalUrl: string
 }): string {
-  const displayDate = new Date(data.date).toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })
+  const sortedDates = [...data.dates].sort()
+  const formatDate = (date: string) =>
+    new Date(date).toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })
+  const isPlan = sortedDates.length > 1
+  const displayDate = isPlan
+    ? `${formatDate(sortedDates[0])} to ${formatDate(sortedDates[sortedDates.length - 1])} (${sortedDates.length} days)`
+    : formatDate(sortedDates[0])
   return emailWrapper("Day Off Scheduled", `
     <p style="color:#111827;">Hello <strong>${data.guardName}</strong>,</p>
-    <p style="color:#374151;">A day off has been scheduled for you:</p>
+    <p style="color:#374151;">${isPlan ? "Days off have been scheduled for you:" : "A day off has been scheduled for you:"}</p>
     <table style="width:100%;border-collapse:collapse;margin:20px 0;background:#f8fafc;border-radius:8px;overflow:hidden;">
       <tr style="background:#0f172a;"><td colspan="2" style="padding:10px 16px;color:#fff;font-weight:700;font-size:14px;">Off Day Details</td></tr>
-      <tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:10px 16px;color:#64748b;font-size:13px;width:130px;">Date</td><td style="padding:10px 16px;color:#111827;font-weight:600;font-size:13px;">${displayDate}</td></tr>
+      <tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:10px 16px;color:#64748b;font-size:13px;width:130px;">${isPlan ? "Dates" : "Date"}</td><td style="padding:10px 16px;color:#111827;font-weight:600;font-size:13px;">${displayDate}</td></tr>
       <tr><td style="padding:10px 16px;color:#64748b;font-size:13px;">Type</td><td style="padding:10px 16px;color:#111827;font-weight:600;font-size:13px;">${data.reason}</td></tr>
     </table>
     ${data.notes ? `<div style="background:#f8fafc;border:1px solid #e2e8f0;padding:12px 16px;border-radius:8px;margin-bottom:16px;"><p style="margin:0;color:#374151;font-size:13px;"><strong>Note:</strong> ${data.notes}</p></div>` : ""}

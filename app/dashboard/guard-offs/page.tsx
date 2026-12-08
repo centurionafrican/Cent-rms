@@ -228,18 +228,13 @@ export default function GuardOffsPage() {
       if (entered === null) return
       reason = entered
     }
-    const responses = await Promise.all(
-      ids.map((id) =>
-        fetch(`/api/guard-offs/${id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action, reason }),
-        })
-      )
-    )
-    const failed = responses.find((res) => !res.ok)
-    if (failed) {
-      const d = await failed.json().catch(() => ({}))
+    const res = await fetch(`/api/guard-offs/${ids[0]}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, reason, ids }),
+    })
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}))
       alert(d.error || "Failed")
     }
     mutate(`/api/guard-offs?limit=500${guardParam}`)
