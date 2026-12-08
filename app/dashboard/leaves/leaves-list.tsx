@@ -263,8 +263,6 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
 
   // Determine which leaves the user should see based on their role
   function shouldShowLeave(leave: LeaveRequest): boolean {
-    // Coordinator can only see their own leaves (assuming they're guards, not staff)
-    if (currentUserRole === "coordinator") return false
     // Operations Manager sees leaves awaiting their approval or already approved
     if (currentUserRole === "operations_manager") return true
     // HR sees leaves awaiting their approval or already approved
