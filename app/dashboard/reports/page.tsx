@@ -1,5 +1,6 @@
 import { canAccessReports, getSession } from "@/lib/auth"
 import { sql } from "@/lib/db"
+import { getMonthRange, getProvinceCoverage } from "@/lib/province-coverage"
 import { redirect } from "next/navigation"
 import { ReportsDashboard } from "./reports-dashboard"
 
@@ -85,8 +86,12 @@ async function getReportData() {
     SELECT COUNT(*) as count FROM incidents WHERE status = 'open'
   ` as Array<{ count: number | string }>
 
+  const monthRange = getMonthRange()
+  const provinceCoverage = await getProvinceCoverage(monthRange.from, monthRange.to)
+
   return {
     guardsByStatus,
+    provinceCoverage,
     assignmentsBySite,
     attendanceSummary,
     leavesByType,
