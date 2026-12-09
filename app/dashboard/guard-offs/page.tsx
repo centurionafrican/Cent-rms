@@ -21,6 +21,7 @@ interface GuardOff {
   id: number
   guard_id: number
   guard_name: string
+  guard_province: string | null
   date: string
   start_date: string | null
   end_date: string | null
@@ -358,6 +359,7 @@ export default function GuardOffsPage() {
                     <TableRow>
                       <TableHead className="w-10">#</TableHead>
                       <TableHead>Guard</TableHead>
+                      <TableHead>Location</TableHead>
                       <TableHead>Date</TableHead>
                       <TableHead>Day</TableHead>
                       <TableHead>Type</TableHead>
@@ -375,6 +377,9 @@ export default function GuardOffsPage() {
                         <TableRow key={group.key}>
                           <TableCell className="text-muted-foreground text-xs font-mono">{idx + 1}</TableCell>
                           <TableCell className="font-medium">{first.guard_name}</TableCell>
+                          <TableCell className="text-sm">
+                            {[...new Set(rows.map((row) => row.guard_province).filter(Boolean))].join(", ") || "—"}
+                          </TableCell>
                           <TableCell className="text-sm whitespace-nowrap">
                             {isRange ? (
                               <div>
