@@ -18,6 +18,7 @@ export async function GET(request: Request) {
           a.id, a.date, a.status, a.notes,
           g.first_name || ' ' || g.last_name as guard_name,
           s.name as site_name,
+          s.province as site_province,
           sh.name as shift_name,
           sh.start_time, sh.end_time,
           r.first_name || ' ' || r.last_name as reliever_name
@@ -35,6 +36,7 @@ export async function GET(request: Request) {
           a.id, a.date, a.status, a.notes,
           g.first_name || ' ' || g.last_name as guard_name,
           s.name as site_name,
+          s.province as site_province,
           sh.name as shift_name,
           sh.start_time, sh.end_time,
           r.first_name || ' ' || r.last_name as reliever_name
@@ -47,12 +49,13 @@ export async function GET(request: Request) {
       `
     }
 
-    const headers = ["ID", "Date", "Guard", "Site", "Shift", "Start Time", "End Time", "Status", "Reliever", "Notes"]
+    const headers = ["ID", "Date", "Guard", "Site", "Province", "Shift", "Start Time", "End Time", "Status", "Reliever", "Notes"]
     const rows = assignments.map(a => [
       a.id,
       a.date,
       a.guard_name,
       a.site_name,
+      a.site_province || "",
       a.shift_name,
       a.start_time,
       a.end_time,

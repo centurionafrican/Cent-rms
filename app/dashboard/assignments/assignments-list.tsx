@@ -72,6 +72,7 @@ interface Assignment {
   guard_name: string
   guard_phone: string
   site_name: string
+  site_province: string | null
   shift_name: string
   shift_start: string
   shift_end: string
@@ -1838,6 +1839,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                     <TableHead>Date</TableHead>
                     <TableHead>Guard</TableHead>
                     <TableHead>Site</TableHead>
+                    <TableHead>Location</TableHead>
                     <TableHead>Shift</TableHead>
                     <TableHead>Position</TableHead>
                     <TableHead>Status</TableHead>
@@ -1847,7 +1849,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                 <TableBody>
                   {filteredAssignments.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={8} className="text-center py-12">
+                      <TableCell colSpan={9} className="text-center py-12">
                         <div className="space-y-2">
                           <Calendar className="h-12 w-12 mx-auto text-muted-foreground/40" />
                           <p className="text-muted-foreground font-medium">No assignments found</p>
@@ -1878,6 +1880,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                           </div>
                         </TableCell>
                         <TableCell>{assignment.site_name}</TableCell>
+                      <TableCell>{assignment.site_province ?? "—"}</TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
                             <div

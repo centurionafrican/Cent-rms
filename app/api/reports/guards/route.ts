@@ -9,31 +9,40 @@ export async function GET() {
   try {
     const guards = await sql`
       SELECT 
-        ROW_NUMBER() OVER (ORDER BY first_name, last_name) AS "#",
-        guard_code,
-        first_name,
-        last_name,
-        email,
-        phone,
-        address,
-        gender,
-        id_number,
-        title,
-        guard_title,
-        status,
-        employment_status,
-        date_joined,
-        education_level,
-        discipline,
-        languages_spoken,
-        special_skills,
-        maternity_status,
-        annual_leave_days,
-        leave_days_used,
-        created_at,
-        updated_at
-      FROM guards
-      ORDER BY first_name, last_name
+        ROW_NUMBER() OVER (ORDER BY g.first_name, g.last_name) AS "#",
+        g.guard_code,
+        g.first_name,
+        g.last_name,
+        g.email,
+        g.phone,
+        g.address,
+        gp.province,
+        g.gender,
+        g.id_number,
+        g.title,
+        g.guard_title,
+        g.status,
+        g.employment_status,
+        g.date_joined,
+        g.education_level,
+        g.discipline,
+        g.languages_spoken,
+        g.special_skills,
+        g.maternity_status,
+        g.annual_leave_days,
+        g.leave_days_used,
+        g.created_at,
+        g.updated_at
+      FROM guards g
+      LEFT JOIN LATERAL (
+        SELECT s.province
+        FROM assignments a
+        JOIN sites s ON s.id = a.site_id
+        WHERE a.guard_id = g.id
+        ORDER BY ABS(a.date - CURRENT_DATE), a.date DESC
+        LIMIT 1
+      ) gp ON true
+      ORDER BY g.first_name, g.last_name
     `
 
     const headers = [
@@ -44,6 +53,7 @@ export async function GET() {
       "Email",
       "Phone",
       "Address",
+      "Province",
       "Gender",
       "ID Number",
       "Job Title",
@@ -70,6 +80,7 @@ export async function GET() {
       g.email || "",
       g.phone || "",
       g.address || "",
+      g.province || "",
       g.gender || "",
       g.id_number || "",
       g.title || "",

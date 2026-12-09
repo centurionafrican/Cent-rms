@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/dialog"
 import { Users, Calendar, Building2, AlertTriangle, FileText, Download, Eye, Search, X } from "lucide-react"
 import { GuardAnalytics, SiteAnalytics, IncidentAnalytics, LeaveAnalytics } from "./report-analytics"
+import type { ProvinceCoverageRow } from "@/lib/province-coverage"
 import {
   BarChart,
   Bar,
@@ -50,6 +51,7 @@ type ReportCount = number | string
 interface ReportData {
   guardsByStatus: { status: string | null; count: ReportCount }[]
   assignmentsBySite: { site_id: number; site: string; count: ReportCount }[]
+  provinceCoverage: ProvinceCoverageRow[]
   attendanceSummary: { status: string | null; count: ReportCount }[]
   leavesByType: { leave_type: string | null; count: ReportCount }[]
   incidentsBySeverity: { severity: string | null; count: ReportCount }[]
@@ -67,7 +69,7 @@ interface ReportsDashboardProps {
 }
 
 const COLORS = ["#1e40af", "#2563eb", "#3b82f6", "#60a5fa", "#93c5fd", "#10b981", "#f59e0b", "#ef4444"]
-const DATE_FILTERED_REPORTS = new Set(["assignments", "attendance", "incidents", "leaves"])
+const DATE_FILTERED_REPORTS = new Set(["assignments", "attendance", "incidents", "leaves", "provinces"])
 
 type ReportRow = Record<string, string | number | boolean | null>
 
@@ -248,6 +250,7 @@ export function ReportsDashboard({ data }: ReportsDashboardProps) {
     attendance: "Attendance Report",
     incidents: "Incidents Report",
     leaves: "Leaves Report",
+    provinces: "Provinces Coverage Report",
   }
 
   return (
@@ -386,6 +389,45 @@ export function ReportsDashboard({ data }: ReportsDashboardProps) {
               </CardContent>
             </Card>
           </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>Guards Needed by Province</CardTitle>
+              <CardDescription>Required guards against guards assigned today, with this month&apos;s assignments, for active sites</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {data.provinceCoverage.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Province</TableHead>
+                      <TableHead className="text-right">Sites</TableHead>
+                      <TableHead className="text-right">Guards Needed</TableHead>
+                      <TableHead className="text-right">Assigned Today</TableHead>
+                      <TableHead className="text-right">Shortfall</TableHead>
+                      <TableHead className="text-right">Assignments (Month)</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.provinceCoverage.map((row) => {
+                      const shortfall = Math.max(Number(row.guards_needed) - Number(row.assigned_today), 0)
+                      return (
+                        <TableRow key={row.province}>
+                          <TableCell className="font-medium">{row.province}</TableCell>
+                          <TableCell className="text-right">{row.active_sites}</TableCell>
+                          <TableCell className="text-right">{row.guards_needed}</TableCell>
+                          <TableCell className="text-right">{row.assigned_today}</TableCell>
+                          <TableCell className={`text-right font-medium ${shortfall > 0 ? "text-red-600" : "text-green-600"}`}>{shortfall}</TableCell>
+                          <TableCell className="text-right">{row.assignments_in_range}</TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              ) : (
+                <p className="text-sm text-muted-foreground">No active sites are recorded yet.</p>
+              )}
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader>
               <CardTitle>Incidents by Severity</CardTitle>
@@ -556,7 +598,7 @@ export function ReportsDashboard({ data }: ReportsDashboardProps) {
             </CardHeader>
             <CardContent>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {["guards", "clients", "sites", "assignments", "attendance", "incidents", "leaves"].map((type) => (
+{["guards", "clients", "sites", "provinces", "assignments", "attendance", "incidents", "leaves"].map((type) => (
                   <Button key={type} variant="outline" onClick={() => downloadReport(type)} disabled={loading === type} className="justify-start h-auto py-3">
                     <Download className="mr-3 h-4 w-4 shrink-0" />
                     <div className="text-left">
