@@ -12,6 +12,7 @@ async function getAssignments() {
       g.first_name || ' ' || g.last_name as guard_name,
       g.phone as guard_phone,
       s.name as site_name,
+      s.province as site_province,
       sh.name as shift_name,
       sh.start_time as shift_start,
       sh.end_time as shift_end,

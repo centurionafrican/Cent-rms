@@ -17,6 +17,7 @@ export async function GET(request: Request) {
           g.first_name || ' ' || g.last_name as guard_name,
           g.phone as guard_phone,
           s.name as site_name,
+          s.province as site_province,
           sh.name as shift_name,
           sh.start_time as shift_start,
           sh.end_time as shift_end,
@@ -38,6 +39,7 @@ export async function GET(request: Request) {
           g.first_name || ' ' || g.last_name as guard_name,
           g.phone as guard_phone,
           s.name as site_name,
+          s.province as site_province,
           sh.name as shift_name,
           sh.start_time as shift_start,
           sh.end_time as shift_end,
@@ -81,6 +83,7 @@ export async function POST(request: Request) {
       const guardInfo = await sql`
         SELECT g.first_name, g.last_name, g.email, g.phone,
                s.name as site_name,
+          s.province as site_province,
                sh.name as shift_name, sh.start_time, sh.end_time
         FROM guards g
         JOIN sites s ON s.id = ${site_id}
