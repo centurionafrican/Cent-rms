@@ -20,9 +20,11 @@ export async function GET(request: Request) {
           u.first_name || ' ' || u.last_name as reviewed_by_name,
           om.first_name || ' ' || om.last_name as ops_manager_name,
           hr.first_name || ' ' || hr.last_name as hr_name,
-          cc.first_name || ' ' || cc.last_name as coceo_name
+          cc.first_name || ' ' || cc.last_name as coceo_name,
+          loc.province as guard_province
         FROM leave_requests lr
         JOIN guards g ON g.id = lr.guard_id
+        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - CURRENT_DATE) LIMIT 1) loc ON true
         LEFT JOIN users u ON u.id = lr.reviewed_by
         LEFT JOIN users om ON om.id = lr.ops_manager_approved_by
         LEFT JOIN users hr ON hr.id = lr.hr_approved_by
@@ -40,9 +42,11 @@ export async function GET(request: Request) {
           u.first_name || ' ' || u.last_name as reviewed_by_name,
           om.first_name || ' ' || om.last_name as ops_manager_name,
           hr.first_name || ' ' || hr.last_name as hr_name,
-          cc.first_name || ' ' || cc.last_name as coceo_name
+          cc.first_name || ' ' || cc.last_name as coceo_name,
+          loc.province as guard_province
         FROM leave_requests lr
         JOIN guards g ON g.id = lr.guard_id
+        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - CURRENT_DATE) LIMIT 1) loc ON true
         LEFT JOIN users u ON u.id = lr.reviewed_by
         LEFT JOIN users om ON om.id = lr.ops_manager_approved_by
         LEFT JOIN users hr ON hr.id = lr.hr_approved_by
