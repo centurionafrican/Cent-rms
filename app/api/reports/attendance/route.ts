@@ -19,6 +19,7 @@ export async function GET(request: Request) {
           a.date,
           g.first_name || ' ' || g.last_name as guard_name,
           s.name as site_name,
+          s.province as site_province,
           sh.name as shift_name
         FROM attendance att
         JOIN assignments a ON a.id = att.assignment_id
@@ -35,6 +36,7 @@ export async function GET(request: Request) {
           a.date,
           g.first_name || ' ' || g.last_name as guard_name,
           s.name as site_name,
+          s.province as site_province,
           sh.name as shift_name
         FROM attendance att
         JOIN assignments a ON a.id = att.assignment_id
@@ -45,12 +47,13 @@ export async function GET(request: Request) {
       `
     }
 
-    const headers = ["ID", "Date", "Guard", "Site", "Shift", "Time In", "Time Out", "Status", "Notes"]
+    const headers = ["ID", "Date", "Guard", "Site", "Province", "Shift", "Time In", "Time Out", "Status", "Notes"]
     const rows = attendance.map(a => [
       a.id,
       a.date,
       a.guard_name,
       a.site_name,
+      a.site_province || "",
       a.shift_name,
       a.time_in ? new Date(a.time_in).toLocaleTimeString() : "",
       a.time_out ? new Date(a.time_out).toLocaleTimeString() : "",

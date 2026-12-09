@@ -20,6 +20,7 @@ export async function GET() {
         CAST(COUNT(s.id) AS INTEGER)                                        AS "Total Sites",
         COALESCE(SUM(s.guards_needed), 0)                                  AS "Guards Needed",
         STRING_AGG(s.name, ', ' ORDER BY s.name)                          AS "Sites",
+        STRING_AGG(DISTINCT s.province, ', ' ORDER BY s.province)           AS "Provinces",
         c.notes                                                             AS "Notes",
         c.created_at                                                        AS "Created At"
       FROM clients c
@@ -31,7 +32,7 @@ export async function GET() {
 
     const headers = [
       "#", "Client Name", "Contact Person", "Email", "Phone", "District",
-      "Sector", "Status", "Total Sites", "Guards Needed", "Sites", "Notes", "Created At",
+      "Sector", "Status", "Total Sites", "Guards Needed", "Sites", "Provinces", "Notes", "Created At",
     ]
 
     const rows = clients.map(r =>

@@ -18,6 +18,7 @@ export async function GET(request: Request) {
           l.id, l.leave_type, l.start_date, l.end_date, l.reason, l.status, l.created_at,
           g.first_name || ' ' || g.last_name as guard_name,
           g.guard_code,
+          loc.province as guard_province,
           l.roster_manager_approved,
           l.roster_manager_approved_at,
           rm.first_name || ' ' || rm.last_name as roster_manager_name,
@@ -32,6 +33,7 @@ export async function GET(request: Request) {
           coceo.first_name || ' ' || coceo.last_name as coceo_name
         FROM leave_requests l
         JOIN guards g ON g.id = l.guard_id
+        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - l.start_date) LIMIT 1) loc ON true
         LEFT JOIN users rm ON rm.id = l.roster_manager_id
         LEFT JOIN users om ON om.id = l.ops_manager_approved_by
         LEFT JOIN users hr ON hr.id = l.hr_approved_by
@@ -45,6 +47,7 @@ export async function GET(request: Request) {
           l.id, l.leave_type, l.start_date, l.end_date, l.reason, l.status, l.created_at,
           g.first_name || ' ' || g.last_name as guard_name,
           g.guard_code,
+          loc.province as guard_province,
           l.roster_manager_approved,
           l.roster_manager_approved_at,
           rm.first_name || ' ' || rm.last_name as roster_manager_name,
@@ -59,6 +62,7 @@ export async function GET(request: Request) {
           coceo.first_name || ' ' || coceo.last_name as coceo_name
         FROM leave_requests l
         JOIN guards g ON g.id = l.guard_id
+        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - l.start_date) LIMIT 1) loc ON true
         LEFT JOIN users rm ON rm.id = l.roster_manager_id
         LEFT JOIN users om ON om.id = l.ops_manager_approved_by
         LEFT JOIN users hr ON hr.id = l.hr_approved_by
@@ -82,7 +86,7 @@ export async function GET(request: Request) {
     }
 
     const headers = [
-      "ID", "Guard Code", "Guard Name", "Leave Type", "Start Date", "End Date", "Working Days", 
+      "ID", "Guard Code", "Guard Name", "Province", "Leave Type", "Start Date", "End Date", "Working Days", 
       "Reason", "Status", 
       "Roster Mgr Approved", "Roster Mgr Name", "Roster Mgr Date",
       "Ops Mgr Approved", "Ops Mgr Name", "Ops Mgr Date",
@@ -94,6 +98,7 @@ export async function GET(request: Request) {
       l.id,
       l.guard_code || "",
       l.guard_name,
+      l.guard_province || "",
       l.leave_type,
       l.start_date,
       l.end_date,

@@ -18,6 +18,7 @@ export async function GET(request: Request) {
           i.id, i.title, i.description, i.incident_type, i.severity, i.status,
           i.incident_date, i.actions_taken, i.email_sent, i.email_sent_to,
           s.name as site_name,
+          s.province as site_province,
           g.first_name || ' ' || g.last_name as guard_name,
           u.first_name || ' ' || u.last_name as reported_by
         FROM incidents i
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
           i.id, i.title, i.description, i.incident_type, i.severity, i.status,
           i.incident_date, i.actions_taken, i.email_sent, i.email_sent_to,
           s.name as site_name,
+          s.province as site_province,
           g.first_name || ' ' || g.last_name as guard_name,
           u.first_name || ' ' || u.last_name as reported_by
         FROM incidents i
@@ -43,7 +45,7 @@ export async function GET(request: Request) {
       `
     }
 
-    const headers = ["ID", "Title", "Type", "Severity", "Status", "Date", "Site", "Guard", "Reported By", "Actions Taken", "Email Sent"]
+    const headers = ["ID", "Title", "Type", "Severity", "Status", "Date", "Site", "Province", "Guard", "Reported By", "Actions Taken", "Email Sent"]
     const rows = incidents.map(i => [
       i.id,
       i.title,
@@ -52,6 +54,7 @@ export async function GET(request: Request) {
       i.status,
       new Date(i.incident_date).toLocaleString(),
       i.site_name || "",
+      i.site_province || "",
       i.guard_name || "",
       i.reported_by || "",
       i.actions_taken || "",

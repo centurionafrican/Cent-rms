@@ -12,8 +12,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { CalendarOff, Plus, Trash2, Search, ChevronLeft, ChevronRight, Calendar } from "lucide-react"
+import { CalendarOff, Plus, Trash2, Search, ChevronLeft, ChevronRight, Calendar, Printer } from "lucide-react"
+import { toast } from "sonner"
 import { isRosterManager, type User } from "@/lib/db"
+import { openPrintReport, type PrintField } from "@/lib/print-report"
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
@@ -255,6 +257,58 @@ export default function GuardOffsPage() {
     mutate(`/api/guard-offs?limit=500${guardParam}`)
   }
 
+  function printOffGroups(groups: OffGroup[], options: { title: string; subtitle: string; fields: PrintField[] }) {
+    if (groups.length === 0) {
+      toast.info("No approved off days to print")
+      return
+    }
+    const printed = openPrintReport({
+      ...options,
+      headers: ["Guard", "Location", "Dates", "Days", "Type", "Notes"],
+      rows: groups.map(({ first, rows }) => {
+        const isRange = Boolean(first.start_date && first.end_date && first.start_date !== first.end_date)
+        const dates = isRange
+          ? `${formatShortDate(first.start_date ?? first.date, true)} to ${formatShortDate(first.end_date ?? first.date, true)}`
+          : rows.map((row) => formatShortDate(row.date, true)).join(", ")
+        return [
+          first.guard_name,
+          [...new Set(rows.map((row) => row.guard_province).filter(Boolean))].join(", ") || "-",
+          dates,
+          String(rows.length),
+          first.reason,
+          first.notes ?? "-",
+        ]
+      }),
+      totals: [
+        { label: "Approved plans", value: String(groups.length) },
+        { label: "Total off days", value: String(groups.reduce((sum, group) => sum + group.rows.length, 0)) },
+      ],
+    })
+    if (!printed) toast.error("Allow pop-ups for this site to print")
+  }
+
+  function printApprovedOffs() {
+    const approvedGroups = offGroups.filter((group) => group.first.status === "approved")
+    const filterGuard = guards.find((g) => String(g.id) === filterGuardId)
+    printOffGroups(approvedGroups, {
+      title: "Approved Off Days",
+      subtitle: "Approved off days, rest days and public holidays for guards",
+      fields: [
+        { label: "Guard", value: filterGuard ? `${filterGuard.first_name} ${filterGuard.last_name}` : "All guards" },
+        { label: "Search", value: search.trim() || "None" },
+      ],
+    })
+  }
+
+  function printGuardOffs(guardId: number, guardName: string) {
+    const guardGroups = groupOffs(offs.filter((o) => o.guard_id === guardId && o.status === "approved"))
+    printOffGroups(guardGroups, {
+      title: "Approved Off Days",
+      subtitle: `Approved off days, rest days and public holidays for ${guardName}`,
+      fields: [{ label: "Guard", value: guardName }],
+    })
+  }
+
   const monthName = new Date(calYear, calMonth, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" })
 
   return (
@@ -274,6 +328,9 @@ export default function GuardOffsPage() {
               <Calendar className="h-3.5 w-3.5" />Calendar
             </button>
           </div>
+          <Button variant="outline" onClick={printApprovedOffs}>
+            <Printer className="mr-2 h-4 w-4" />Print Approved
+          </Button>
           {canPlan && (
             <Button onClick={() => setIsOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />Plan Off Day
@@ -376,7 +433,21 @@ export default function GuardOffsPage() {
                       return (
                         <TableRow key={group.key}>
                           <TableCell className="text-muted-foreground text-xs font-mono">{idx + 1}</TableCell>
-                          <TableCell className="font-medium">{first.guard_name}</TableCell>
+                          <TableCell className="font-medium">
+                            <div className="flex items-center gap-2">
+                              <span>{first.guard_name}</span>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 shrink-0 text-muted-foreground"
+                                onClick={() => printGuardOffs(first.guard_id, first.guard_name)}
+                                aria-label={`Print approved off days for ${first.guard_name}`}
+                                title="Print this guard's approved off days"
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </TableCell>
                           <TableCell className="text-sm">
                             {[...new Set(rows.map((row) => row.guard_province).filter(Boolean))].join(", ") || "—"}
                           </TableCell>

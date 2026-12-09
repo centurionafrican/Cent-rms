@@ -228,6 +228,7 @@ export function SiteAnalytics({ dateFrom, dateTo }: ReportAnalyticsProps) {
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <h4 className="font-semibold">{site.name}</h4>
+                    <p className="text-sm text-muted-foreground">{site.province}</p>
                     <p className="text-sm text-muted-foreground">
                       {site.guards_needed == null ? "Guard requirement not specified" : `${site.guards_needed} guards needed`}
                       {Number(site.assigned_guards) > 0 && ` • ${site.assigned_guards} assigned`}
