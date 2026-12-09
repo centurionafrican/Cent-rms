@@ -39,8 +39,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Plus, CalendarX, Search, Check, X, Clock, CircleCheck, CircleX, Trash2, Info } from "lucide-react"
+import { Plus, CalendarX, Search, Check, X, Clock, CircleCheck, CircleX, Trash2, Info, Printer } from "lucide-react"
+import { toast } from "sonner"
 import { countWorkingDays } from "@/lib/working-days"
+import { openPrintReport } from "@/lib/print-report"
 
 interface LeaveRequest {
   id: number
@@ -248,6 +250,45 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
     return countWorkingDays(start, end)
   }
 
+  function formatLeaveDate(value: string) {
+    return new Date(value).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })
+  }
+
+  function printApprovedLeaves() {
+    const approvedLeaves = leaves.filter(
+      (leave) =>
+        shouldShowLeave(leave) &&
+        getOverallStatus(leave).label === "Approved" &&
+        leave.guard_name.toLowerCase().includes(search.toLowerCase())
+    )
+    if (approvedLeaves.length === 0) {
+      toast.info("No approved leave requests to print")
+      return
+    }
+    const totalWorkingDays = approvedLeaves.reduce((sum, leave) => sum + getDays(leave.start_date, leave.end_date), 0)
+    const printed = openPrintReport({
+      title: "Approved Leave Requests",
+      subtitle: "Leave requests approved through the full approval chain",
+      fields: [{ label: "Search", value: search.trim() || "None" }],
+      headers: ["Employee", "Location", "Leave Type", "Start Date", "End Date", "Working Days", "Approved By", "Approved On"],
+      rows: approvedLeaves.map((leave) => [
+        leave.guard_name,
+        leave.guard_province ?? "-",
+        leave.leave_type.charAt(0).toUpperCase() + leave.leave_type.slice(1),
+        formatLeaveDate(leave.start_date),
+        formatLeaveDate(leave.end_date),
+        String(getDays(leave.start_date, leave.end_date)),
+        leave.coceo_name ?? leave.reviewed_by_name ?? "-",
+        formatLeaveDate(leave.coceo_approved_at ?? leave.reviewed_at ?? leave.end_date),
+      ]),
+      totals: [
+        { label: "Approved requests", value: String(approvedLeaves.length) },
+        { label: "Working days", value: String(totalWorkingDays) },
+      ],
+    })
+    if (!printed) toast.error("Allow pop-ups for this site to print")
+  }
+
   // Determine what step the user can approve based on their role
   function canApproveStep(leave: LeaveRequest, step: string): boolean {
     if (leave.status === "rejected" || leave.status === "approved") return false
@@ -389,11 +430,14 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
       </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
           <CardTitle className="flex items-center gap-2">
             <CalendarX className="h-5 w-5" />
             Leave Requests ({filteredLeaves.length})
           </CardTitle>
+          <Button variant="outline" size="sm" onClick={printApprovedLeaves}>
+            <Printer className="mr-2 h-4 w-4" />Print Approved
+          </Button>
         </CardHeader>
         <CardContent>
           <Table>
