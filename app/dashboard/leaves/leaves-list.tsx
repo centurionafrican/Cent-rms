@@ -42,7 +42,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Plus, CalendarX, Search, Check, X, Clock, CircleCheck, CircleX, Trash2, Info, Printer } from "lucide-react"
 import { toast } from "sonner"
 import { countWorkingDays } from "@/lib/working-days"
-import { openPrintReport } from "@/lib/print-report"
+import { openPrintReport, type PrintField } from "@/lib/print-report"
 
 interface LeaveRequest {
   id: number
@@ -254,24 +254,16 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
     return new Date(value).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })
   }
 
-  function printApprovedLeaves() {
-    const approvedLeaves = leaves.filter(
-      (leave) =>
-        shouldShowLeave(leave) &&
-        getOverallStatus(leave).label === "Approved" &&
-        leave.guard_name.toLowerCase().includes(search.toLowerCase())
-    )
-    if (approvedLeaves.length === 0) {
+  function printLeaveRequests(requests: LeaveRequest[], options: { title: string; subtitle: string; fields: PrintField[] }) {
+    if (requests.length === 0) {
       toast.info("No approved leave requests to print")
       return
     }
-    const totalWorkingDays = approvedLeaves.reduce((sum, leave) => sum + getDays(leave.start_date, leave.end_date), 0)
+    const totalWorkingDays = requests.reduce((sum, leave) => sum + getDays(leave.start_date, leave.end_date), 0)
     const printed = openPrintReport({
-      title: "Approved Leave Requests",
-      subtitle: "Leave requests approved through the full approval chain",
-      fields: [{ label: "Search", value: search.trim() || "None" }],
+      ...options,
       headers: ["Employee", "Location", "Leave Type", "Start Date", "End Date", "Working Days", "Approved By", "Approved On"],
-      rows: approvedLeaves.map((leave) => [
+      rows: requests.map((leave) => [
         leave.guard_name,
         leave.guard_province ?? "-",
         leave.leave_type.charAt(0).toUpperCase() + leave.leave_type.slice(1),
@@ -282,11 +274,39 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
         formatLeaveDate(leave.coceo_approved_at ?? leave.reviewed_at ?? leave.end_date),
       ]),
       totals: [
-        { label: "Approved requests", value: String(approvedLeaves.length) },
+        { label: "Approved requests", value: String(requests.length) },
         { label: "Working days", value: String(totalWorkingDays) },
       ],
     })
     if (!printed) toast.error("Allow pop-ups for this site to print")
+  }
+
+  function printApprovedLeaves() {
+    const approvedLeaves = leaves.filter(
+      (leave) =>
+        shouldShowLeave(leave) &&
+        getOverallStatus(leave).label === "Approved" &&
+        leave.guard_name.toLowerCase().includes(search.toLowerCase())
+    )
+    printLeaveRequests(approvedLeaves, {
+      title: "Approved Leave Requests",
+      subtitle: "Leave requests approved through the full approval chain",
+      fields: [{ label: "Search", value: search.trim() || "None" }],
+    })
+  }
+
+  function printGuardLeaves(guardId: number, guardName: string) {
+    const guardLeaves = leaves.filter(
+      (leave) =>
+        leave.guard_id === guardId &&
+        shouldShowLeave(leave) &&
+        getOverallStatus(leave).label === "Approved"
+    )
+    printLeaveRequests(guardLeaves, {
+      title: "Approved Leave Requests",
+      subtitle: `Leave requests approved for ${guardName}`,
+      fields: [{ label: "Employee", value: guardName }],
+    })
   }
 
   // Determine what step the user can approve based on their role
@@ -483,7 +503,19 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
                       </TableCell>
                       <TableCell>
                         <div>
-                          <p className="font-medium">{leave.guard_name}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="font-medium">{leave.guard_name}</p>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 shrink-0 text-muted-foreground"
+                              onClick={() => printGuardLeaves(leave.guard_id, leave.guard_name)}
+                              aria-label={`Print approved leave for ${leave.guard_name}`}
+                              title="Print this employee's approved leave"
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
                           <p className="text-xs text-muted-foreground">{leave.guard_phone}</p>
                         </div>
                       </TableCell>
