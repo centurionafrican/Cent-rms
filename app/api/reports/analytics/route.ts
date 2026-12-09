@@ -58,6 +58,7 @@ export async function GET(request: Request) {
         SELECT
           s.id,
           s.name,
+          COALESCE(NULLIF(TRIM(s.province), ''), 'Unassigned') AS province,
           s.guards_needed,
           (SELECT COUNT(DISTINCT a.guard_id)::int
            FROM assignments a
