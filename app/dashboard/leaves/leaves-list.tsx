@@ -55,6 +55,7 @@ interface LeaveRequest {
   created_at: string
   guard_name: string
   guard_phone: string
+  guard_province: string | null
   reviewed_by_name: string | null
   roster_manager_approved: boolean | null
   roster_manager_id: number | null
@@ -406,6 +407,7 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
                   />
                 </TableHead>
                 <TableHead>Employee</TableHead>
+                <TableHead>Location</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Duration</TableHead>
                 <TableHead>Working Days</TableHead>
@@ -419,7 +421,7 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
             <TableBody>
               {filteredLeaves.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={10} className="text-center text-muted-foreground py-8">
+                  <TableCell colSpan={11} className="text-center text-muted-foreground py-8">
                     No leave requests found.
                   </TableCell>
                 </TableRow>
@@ -441,6 +443,7 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
                           <p className="text-xs text-muted-foreground">{leave.guard_phone}</p>
                         </div>
                       </TableCell>
+                      <TableCell className="text-sm">{leave.guard_province ?? "—"}</TableCell>
                       <TableCell>
                         <Badge variant="outline" className="capitalize">{leave.leave_type}</Badge>
                       </TableCell>

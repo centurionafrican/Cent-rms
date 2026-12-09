@@ -20,7 +20,7 @@ export async function GET(request: Request) {
       const rows = await sql`
         SELECT go.*, g.first_name || ' ' || g.last_name AS guard_name, loc.province AS guard_province
         FROM guard_offs go JOIN guards g ON g.id = go.guard_id
-        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - CURRENT_DATE) LIMIT 1) loc ON true
+        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - go.date) LIMIT 1) loc ON true
         WHERE go.guard_id = ${guard[0].id} AND go.status = 'approved'
         ORDER BY go.date DESC
       `
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
       rows = await sql`
         SELECT go.*, g.first_name || ' ' || g.last_name AS guard_name, loc.province AS guard_province
         FROM guard_offs go JOIN guards g ON g.id = go.guard_id
-        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - CURRENT_DATE) LIMIT 1) loc ON true
+        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - go.date) LIMIT 1) loc ON true
         WHERE go.guard_id = ${guardId} AND go.date >= ${from}::date AND go.date <= ${to}::date
         ORDER BY go.date
       `
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
       rows = await sql`
         SELECT go.*, g.first_name || ' ' || g.last_name AS guard_name, loc.province AS guard_province
         FROM guard_offs go JOIN guards g ON g.id = go.guard_id
-        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - CURRENT_DATE) LIMIT 1) loc ON true
+        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - go.date) LIMIT 1) loc ON true
         WHERE go.guard_id = ${guardId}
         ORDER BY go.date DESC
       `
@@ -48,7 +48,7 @@ export async function GET(request: Request) {
       rows = await sql`
         SELECT go.*, g.first_name || ' ' || g.last_name AS guard_name, loc.province AS guard_province
         FROM guard_offs go JOIN guards g ON g.id = go.guard_id
-        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - CURRENT_DATE) LIMIT 1) loc ON true
+        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - go.date) LIMIT 1) loc ON true
         WHERE go.date >= ${from}::date AND go.date <= ${to}::date
         ORDER BY go.date, g.first_name
       `
@@ -56,7 +56,7 @@ export async function GET(request: Request) {
       rows = await sql`
         SELECT go.*, g.first_name || ' ' || g.last_name AS guard_name, loc.province AS guard_province
         FROM guard_offs go JOIN guards g ON g.id = go.guard_id
-        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - CURRENT_DATE) LIMIT 1) loc ON true
+        LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - go.date) LIMIT 1) loc ON true
         ORDER BY go.date DESC
         LIMIT 200
       `
