@@ -43,6 +43,7 @@ import { Plus, CalendarX, Search, Check, X, Clock, CircleCheck, CircleX, Trash2,
 import { toast } from "sonner"
 import { countWorkingDays } from "@/lib/working-days"
 import { openPrintReport, type PrintField } from "@/lib/print-report"
+import { PrintAttachmentsPanel } from "@/components/print-attachments-panel"
 
 interface LeaveRequest {
   id: number
@@ -448,6 +449,8 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
           </div>
         )}
       </div>
+
+      <PrintAttachmentsPanel scope="leaves" />
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
