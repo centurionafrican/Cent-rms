@@ -109,6 +109,15 @@ function getFirstDayOfMonth(year: number, month: number) {
   return new Date(year, month, 1).getDay()
 }
 
+function formatPlanDates(group: OffGroup) {
+  const { first, rows } = group
+  const isRange = Boolean(first.start_date && first.end_date && first.start_date !== first.end_date)
+  if (isRange) {
+    return `${formatShortDate(first.start_date ?? first.date, true)} to ${formatShortDate(first.end_date ?? first.date, true)}`
+  }
+  return rows.map((row) => formatShortDate(row.date, true)).join(", ")
+}
+
 export default function GuardOffsPage() {
   const { data: session } = useSWR<{ id: number; email: string; role: User["role"] }>("/api/session", fetcher)
   const sessionRole = session?.role ?? ""
@@ -311,6 +320,42 @@ export default function GuardOffsPage() {
 
   const monthName = new Date(calYear, calMonth, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" })
 
+  function renderPrintButton(guardId: number, guardName: string) {
+    return (
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-9 w-9 shrink-0 text-muted-foreground md:h-7 md:w-7"
+        onClick={() => printGuardOffs(guardId, guardName)}
+        aria-label={`Print approved off days for ${guardName}`}
+        title="Print this guard's approved off days"
+      >
+        <Printer className="h-4 w-4 md:h-3.5 md:w-3.5" />
+      </Button>
+    )
+  }
+
+  function renderPlanActions(first: GuardOff, ids: number[]) {
+    return (
+      <>
+        {first.status === "pending_verification" && canVerify && (
+          <Button size="sm" variant="outline" className="h-9 md:h-7" onClick={() => updateStatus(ids, "verify")}>Verify</Button>
+        )}
+        {first.status === "verified" && canApprove && (
+          <Button size="sm" variant="outline" className="h-9 md:h-7" onClick={() => updateStatus(ids, "approve")}>Approve</Button>
+        )}
+        {(first.status === "pending_verification" || first.status === "verified") && canReject && (
+          <Button size="sm" variant="ghost" className="h-9 text-muted-foreground hover:text-destructive md:h-7" onClick={() => updateStatus(ids, "reject")}>Reject</Button>
+        )}
+        {canRemove(first) && (
+          <Button size="icon" variant="ghost" className="h-9 w-9 text-muted-foreground hover:text-destructive md:h-7 md:w-7" aria-label="Remove off day" onClick={() => setDeleteIds(ids)}>
+            <Trash2 className="h-4 w-4 md:h-3.5 md:w-3.5" />
+          </Button>
+        )}
+      </>
+    )
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -319,7 +364,7 @@ export default function GuardOffsPage() {
           <h1 className="text-2xl font-bold text-foreground">Guard Off Days</h1>
           <p className="text-muted-foreground text-sm mt-0.5">Plan and manage off days, rest days, and public holidays for guards</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex border rounded-md overflow-hidden">
             <button className={`px-3 py-1.5 text-sm flex items-center gap-1.5 ${viewMode === "list" ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`} onClick={() => setViewMode("list")}>
               <CalendarOff className="h-3.5 w-3.5" />List
@@ -341,12 +386,12 @@ export default function GuardOffsPage() {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3 items-center">
-        <div className="relative w-56">
+        <div className="relative w-full sm:w-56">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input placeholder="Search guard, reason..." className="pl-8 h-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <Select value={filterGuardId || "all"} onValueChange={(v) => setFilterGuardId(v === "all" ? "" : v)}>
-          <SelectTrigger className="w-48 h-9"><SelectValue placeholder="All guards" /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-48 h-9"><SelectValue placeholder="All guards" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All guards</SelectItem>
             {guards.map((g) => (
@@ -378,7 +423,7 @@ export default function GuardOffsPage() {
                 <div key={d} className="bg-muted text-center text-xs font-medium py-2 text-muted-foreground">{d}</div>
               ))}
               {Array.from({ length: firstDay }).map((_, i) => (
-                <div key={`empty-${i}`} className="bg-background min-h-[80px]" />
+                <div key={`empty-${i}`} className="bg-background min-h-[56px] sm:min-h-[80px]" />
               ))}
               {Array.from({ length: calDays }).map((_, i) => {
                 const day = i + 1
@@ -386,7 +431,7 @@ export default function GuardOffsPage() {
                 const dayOffs = monthOffsMap[dateStr] ?? []
                 const isToday = dateStr === new Date().toISOString().split("T")[0]
                 return (
-                  <div key={day} className={`bg-background min-h-[80px] p-1.5 ${isToday ? "ring-2 ring-inset ring-primary" : ""}`}>
+                  <div key={day} className={`bg-background min-h-[56px] sm:min-h-[80px] p-1.5 ${isToday ? "ring-2 ring-inset ring-primary" : ""}`}>
                     <p className={`text-xs font-medium mb-1 ${isToday ? "text-primary" : "text-muted-foreground"}`}>{day}</p>
                     {dayOffs.slice(0, 3).map((o) => (
                       <div key={o.id} className="text-[10px] rounded px-1 py-0.5 mb-0.5 truncate bg-primary/10 text-primary" title={`${o.guard_name} — ${o.reason}`}>
@@ -410,7 +455,8 @@ export default function GuardOffsPage() {
                 <CalendarOff className="h-8 w-8 opacity-30" />No off days found
               </div>
             ) : (
-              <div className="overflow-auto">
+              <>
+              <div className="hidden overflow-auto md:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -436,16 +482,7 @@ export default function GuardOffsPage() {
                           <TableCell className="font-medium">
                             <div className="flex items-center gap-2">
                               <span>{first.guard_name}</span>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7 shrink-0 text-muted-foreground"
-                                onClick={() => printGuardOffs(first.guard_id, first.guard_name)}
-                                aria-label={`Print approved off days for ${first.guard_name}`}
-                                title="Print this guard's approved off days"
-                              >
-                                <Printer className="h-3.5 w-3.5" />
-                              </Button>
+                              {renderPrintButton(first.guard_id, first.guard_name)}
                             </div>
                           </TableCell>
                           <TableCell className="text-sm">
@@ -483,20 +520,7 @@ export default function GuardOffsPage() {
                           {canManage && (
                             <TableCell className="text-right">
                               <div className="flex justify-end gap-1">
-                                {first.status === "pending_verification" && canVerify && (
-                                  <Button size="sm" variant="outline" className="h-7" onClick={() => updateStatus(ids, "verify")}>Verify</Button>
-                                )}
-                                {first.status === "verified" && canApprove && (
-                                  <Button size="sm" variant="outline" className="h-7" onClick={() => updateStatus(ids, "approve")}>Approve</Button>
-                                )}
-                                {(first.status === "pending_verification" || first.status === "verified") && canReject && (
-                                  <Button size="sm" variant="ghost" className="h-7 text-muted-foreground hover:text-destructive" onClick={() => updateStatus(ids, "reject")}>Reject</Button>
-                                )}
-                                {canRemove(first) && (
-                                  <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => setDeleteIds(ids)}>
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </Button>
-                                )}
+                                {renderPlanActions(first, ids)}
                               </div>
                             </TableCell>
                           )}
@@ -506,6 +530,40 @@ export default function GuardOffsPage() {
                   </TableBody>
                 </Table>
               </div>
+              <ul className="divide-y md:hidden" aria-label="Off day plans">
+                {offGroups.map((group) => {
+                  const { first, rows } = group
+                  const ids = rows.map((row) => row.id)
+                  const isRange = Boolean(first.start_date && first.end_date && first.start_date !== first.end_date)
+                  const location = [...new Set(rows.map((row) => row.guard_province).filter(Boolean))].join(", ") || "—"
+                  return (
+                    <li key={group.key} className="space-y-3 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-foreground">{first.guard_name}</p>
+                          <p className="text-sm text-muted-foreground">{location}</p>
+                        </div>
+                        {renderPrintButton(first.guard_id, first.guard_name)}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline" className={REASON_COLORS[first.reason] ?? ""}>{first.reason}</Badge>
+                        <Badge variant="outline" title={first.rejection_reason ?? undefined} className={STATUS_META[first.status]?.className ?? ""}>
+                          {STATUS_META[first.status]?.label ?? first.status}
+                        </Badge>
+                      </div>
+                      <div className="space-y-1 text-sm">
+                        <p className="font-medium">{formatPlanDates(group)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {isRange ? `${rows.length} day${rows.length !== 1 ? "s" : ""}` : rows.map((row) => weekdayName(row.date)).join(", ")}
+                        </p>
+                      </div>
+                      {first.notes && <p className="text-sm text-muted-foreground">{first.notes}</p>}
+                      {canManage && <div className="flex flex-wrap gap-2">{renderPlanActions(first, ids)}</div>}
+                    </li>
+                  )
+                })}
+              </ul>
+              </>
             )}
           </CardContent>
         </Card>
