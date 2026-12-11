@@ -13,9 +13,16 @@ export interface PrintReportOptions {
 }
 
 const COMPANY_NAME = "CENTURION AFRICAN SECURITY SERVICES"
-const SIGNATORIES = [
-  { name: "Patrick Gasana Rugomboka", title: "CO-CEO", signature: "/signatures/patrick-gasana.png" },
+interface Signatory {
+  name: string
+  title: string
+  signature?: string
+}
+
+const SIGNATORIES: Signatory[] = [
   { name: "Laurent Gasana", title: "Operations Manager", signature: "/signatures/laurent-gasana.png" },
+  { name: "Josette Musaninkindi", title: "Human Resource" },
+  { name: "Patrick Gasana Rugomboka", title: "CO-CEO", signature: "/signatures/patrick-gasana.png" },
 ]
 
 const PRINT_STYLES = `
@@ -74,6 +81,7 @@ const PRINT_STYLES = `
   .total-value { display: block; font-size: 16px; font-weight: 700; color: #1e3a8a; }
   .signatures { display: flex; gap: 32px; margin-top: 44px; break-inside: avoid; }
   .signature { flex: 1; max-width: 300px; }
+  .signature-role { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: #6b7280; }
   .signature-space { height: 56px; display: flex; align-items: flex-end; }
   .signature-space img { max-height: 56px; max-width: 220px; object-fit: contain; }
   .signature-line { padding-top: 4px; border-top: 1px solid #111827; font-size: 10px; color: #374151; }
@@ -108,7 +116,12 @@ function buildDocument(options: PrintReportOptions) {
   const generatedAt = new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
   const headerCells = ["#", ...options.headers].map((header) => `<th>${escapeHtml(header)}</th>`).join("")
   const signatures = SIGNATORIES
-    .map(({ name, title, signature }) => `<div class="signature"><div class="signature-space"><img src="${escapeHtml(signature)}" alt="Signature of ${escapeHtml(name)}" /></div><div class="signature-line"><span class="signatory-name">${escapeHtml(name)}</span><br />${escapeHtml(title)}</div></div>`)
+    .map(({ name, title, signature }) => {
+      const signatureImage = signature
+        ? `<img src="${escapeHtml(signature)}" alt="Signature of ${escapeHtml(name)}" />`
+        : ""
+      return `<div class="signature"><div class="signature-role">Approved By</div><div class="signature-space">${signatureImage}</div><div class="signature-line"><span class="signatory-name">${escapeHtml(name)}</span><br />${escapeHtml(title)}</div></div>`
+    })
     .join("")
 
   return `<!DOCTYPE html>
