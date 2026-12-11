@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/dialog"
 import { Users, Calendar, Building2, AlertTriangle, FileText, Download, Eye, Search, X } from "lucide-react"
 import { GuardAnalytics, SiteAnalytics, IncidentAnalytics, LeaveAnalytics } from "./report-analytics"
+import { ReportsSignedAttachments } from "./reports-signed-attachments"
 import type { ProvinceCoverageRow } from "@/lib/province-coverage"
 import {
   BarChart,
@@ -324,6 +325,8 @@ export function ReportsDashboard({ data }: ReportsDashboardProps) {
           </div>
         </CardContent>
       </Card>
+
+      <ReportsSignedAttachments dateFrom={dateFrom} dateTo={dateTo} />
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="grid w-full grid-cols-4">
