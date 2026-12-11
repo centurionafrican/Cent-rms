@@ -16,6 +16,7 @@ import { CalendarOff, Plus, Trash2, Search, ChevronLeft, ChevronRight, Calendar,
 import { toast } from "sonner"
 import { isRosterManager, type User } from "@/lib/db"
 import { openPrintReport, type PrintField } from "@/lib/print-report"
+import { PrintAttachmentsPanel } from "@/components/print-attachments-panel"
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
@@ -383,6 +384,8 @@ export default function GuardOffsPage() {
           )}
         </div>
       </div>
+
+      <PrintAttachmentsPanel scope="guard_offs" />
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3 items-center">
