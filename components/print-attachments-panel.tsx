@@ -99,7 +99,7 @@ export function PrintAttachmentsPanel({ scope }: { scope: PrintAttachmentScope }
           Signed Attachments
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Upload the signed list here so it can be attached to the printed copy for coordinators.
+          Upload the signed list here.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
