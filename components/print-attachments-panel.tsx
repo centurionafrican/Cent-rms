@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import type { PrintAttachmentScope } from "@/lib/print-attachments"
+import { ROWS_PER_PAGE, ShowMoreFooter } from "@/components/show-more-footer"
 
 type PrintAttachment = {
   id: number
@@ -42,6 +43,7 @@ export function PrintAttachmentsPanel({ scope }: { scope: PrintAttachmentScope }
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
   const [message, setMessage] = useState("")
+  const [visibleCount, setVisibleCount] = useState(ROWS_PER_PAGE)
 
   // Users without print access get a 403 from the API, so the panel stays hidden for them.
   if (error) return null
@@ -131,35 +133,42 @@ export function PrintAttachmentsPanel({ scope }: { scope: PrintAttachmentScope }
         ) : attachments.length === 0 ? (
           <p className="text-sm text-muted-foreground">No signed attachments yet.</p>
         ) : (
-          <ul className="divide-y rounded-md border">
-            {attachments.map((attachment) => (
-              <li key={attachment.id} className="flex items-center justify-between gap-3 p-3">
-                <div className="min-w-0">
-                  <a
-                    href={attachment.file_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block truncate text-sm font-medium text-primary underline-offset-4 hover:underline"
-                  >
-                    {attachment.file_name}
-                  </a>
-                  <p className="text-xs text-muted-foreground">
-                    {attachment.uploaded_by_name || "Unknown"} · {formatUploadDate(attachment.created_at)}
-                  </p>
-                </div>
-                {canRemove(attachment) && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleDelete(attachment)}
-                    aria-label={`Remove attachment ${attachment.file_name}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
+          <div className="overflow-hidden rounded-md border">
+            <ul className="divide-y">
+              {attachments.slice(0, visibleCount).map((attachment) => (
+                <li key={attachment.id} className="flex items-center justify-between gap-3 p-3">
+                  <div className="min-w-0">
+                    <a
+                      href={attachment.file_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block truncate text-sm font-medium text-primary underline-offset-4 hover:underline"
+                    >
+                      {attachment.file_name}
+                    </a>
+                    <p className="text-xs text-muted-foreground">
+                      {attachment.uploaded_by_name || "Unknown"} · {formatUploadDate(attachment.created_at)}
+                    </p>
+                  </div>
+                  {canRemove(attachment) && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleDelete(attachment)}
+                      aria-label={`Remove attachment ${attachment.file_name}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <ShowMoreFooter
+              shown={Math.min(visibleCount, attachments.length)}
+              total={attachments.length}
+              onShowMore={() => setVisibleCount((count) => count + ROWS_PER_PAGE)}
+            />
+          </div>
         )}
       </CardContent>
     </Card>

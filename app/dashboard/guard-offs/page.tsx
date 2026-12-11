@@ -17,6 +17,7 @@ import { toast } from "sonner"
 import { isRosterManager, type User } from "@/lib/db"
 import { openPrintReport, type PrintField } from "@/lib/print-report"
 import { PrintAttachmentsPanel } from "@/components/print-attachments-panel"
+import { ROWS_PER_PAGE, ShowMoreFooter } from "@/components/show-more-footer"
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
@@ -134,6 +135,7 @@ export default function GuardOffsPage() {
   const [viewMode, setViewMode]           = useState<"list" | "calendar">("list")
   const [calYear, setCalYear]             = useState(new Date().getFullYear())
   const [calMonth, setCalMonth]           = useState(new Date().getMonth())
+  const [visibleCount, setVisibleCount]   = useState(ROWS_PER_PAGE)
 
   // Form
   const [isOpen, setIsOpen]           = useState(false)
@@ -170,6 +172,7 @@ export default function GuardOffsPage() {
   })
 
   const offGroups = groupOffs(filtered)
+  const visibleGroups = offGroups.slice(0, visibleCount)
 
   // Calendar helpers
   const calDays = getDaysInMonth(calYear, calMonth)
@@ -475,7 +478,7 @@ export default function GuardOffsPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {offGroups.map((group, idx) => {
+                    {visibleGroups.map((group, idx) => {
                       const { first, rows } = group
                       const ids = rows.map((row) => row.id)
                       const isRange = Boolean(first.start_date && first.end_date && first.start_date !== first.end_date)
@@ -534,7 +537,7 @@ export default function GuardOffsPage() {
                 </Table>
               </div>
               <ul className="divide-y md:hidden" aria-label="Off day plans">
-                {offGroups.map((group) => {
+                {visibleGroups.map((group) => {
                   const { first, rows } = group
                   const ids = rows.map((row) => row.id)
                   const isRange = Boolean(first.start_date && first.end_date && first.start_date !== first.end_date)
@@ -566,6 +569,11 @@ export default function GuardOffsPage() {
                   )
                 })}
               </ul>
+              <ShowMoreFooter
+                shown={visibleGroups.length}
+                total={offGroups.length}
+                onShowMore={() => setVisibleCount((count) => count + ROWS_PER_PAGE)}
+              />
               </>
             )}
           </CardContent>

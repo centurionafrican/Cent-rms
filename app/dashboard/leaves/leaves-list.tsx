@@ -44,6 +44,7 @@ import { toast } from "sonner"
 import { countWorkingDays } from "@/lib/working-days"
 import { openPrintReport, type PrintField } from "@/lib/print-report"
 import { PrintAttachmentsPanel } from "@/components/print-attachments-panel"
+import { ROWS_PER_PAGE, ShowMoreFooter } from "@/components/show-more-footer"
 
 interface LeaveRequest {
   id: number
@@ -156,6 +157,7 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [bulkDeleting, setBulkDeleting] = useState(false)
+  const [visibleCount, setVisibleCount] = useState(ROWS_PER_PAGE)
 
   const [formData, setFormData] = useState({
     guard_id: "",
@@ -197,6 +199,7 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
     const matchesStatus = statusFilter === "all" || l.status === statusFilter
     return matchesSearch && matchesStatus
   })
+  const visibleLeaves = filteredLeaves.slice(0, visibleCount)
 
   async function handleSubmit() {
     if (!formData.guard_id || !formData.leave_type || !formData.start_date || !formData.end_date) return
@@ -493,7 +496,7 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredLeaves.map((leave) => {
+                visibleLeaves.map((leave) => {
                   const overall = getOverallStatus(leave)
                   return (
                     <TableRow key={leave.id} className={selectedIds.has(leave.id) ? "bg-muted/50" : ""}>
@@ -588,6 +591,11 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
             </TableBody>
           </Table>
         </CardContent>
+        <ShowMoreFooter
+          shown={visibleLeaves.length}
+          total={filteredLeaves.length}
+          onShowMore={() => setVisibleCount((count) => count + ROWS_PER_PAGE)}
+        />
       </Card>
     </div>
   )
