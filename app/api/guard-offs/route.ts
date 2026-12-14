@@ -58,7 +58,7 @@ export async function GET(request: Request) {
         FROM guard_offs go JOIN guards g ON g.id = go.guard_id
         LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - go.date) LIMIT 1) loc ON true
         ORDER BY go.date DESC
-        LIMIT 200
+        LIMIT 500
       `
     }
 
@@ -83,16 +83,29 @@ export async function POST(request: Request) {
     let datesArray: string[] = []
 
     if (start_date && end_date) {
-      const start = new Date(start_date)
-      const finish = new Date(end_date)
-      const current = new Date(start)
-      while (current <= finish) {
-        datesArray.push(current.toISOString().split("T")[0])
-        current.setDate(current.getDate() + 1)
-      }
-    } else {
-      datesArray = dates ?? (date ? [date] : [])
-    }
+  const start = new Date(`${start_date}T00:00:00.000Z`)
+  const finish = new Date(`${end_date}T00:00:00.000Z`)
+
+  if (
+    Number.isNaN(start.getTime()) ||
+    Number.isNaN(finish.getTime()) ||
+    start > finish
+  ) {
+    return NextResponse.json(
+      { error: "Invalid date range. End date must not be before start date." },
+      { status: 400 }
+    )
+  }
+
+  const current = new Date(start)
+
+  while (current <= finish) {
+    datesArray.push(current.toISOString().split("T")[0])
+    current.setUTCDate(current.getUTCDate() + 1)
+  }
+} else {
+  datesArray = dates ?? (date ? [date] : [])
+}
 
     if (!guard_id || datesArray.length === 0 || !reason?.trim()) {
       return NextResponse.json({ error: "guard_id, at least one date, and reason are required" }, { status: 400 })
