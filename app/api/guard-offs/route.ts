@@ -58,7 +58,7 @@ export async function GET(request: Request) {
         FROM guard_offs go JOIN guards g ON g.id = go.guard_id
         LEFT JOIN LATERAL (SELECT s.province FROM assignments a JOIN sites s ON s.id = a.site_id WHERE a.guard_id = g.id ORDER BY ABS(a.date - go.date) LIMIT 1) loc ON true
         ORDER BY go.date DESC
-        LIMIT 200
+        LIMIT 500
       `
     }
 
