@@ -337,9 +337,26 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
   }
 
   // Keep date-only values stable; do not let browser timezone shift the day.
-  function getAssignmentDateKey(rawDate: string): string {
-    return rawDate ? rawDate.slice(0, 10) : ""
+  function getAssignmentDateKey(rawDate: unknown): string {
+  if (!rawDate) return ""
+
+  if (rawDate instanceof Date) {
+    if (Number.isNaN(rawDate.getTime())) return ""
+    return rawDate.toISOString().slice(0, 10)
   }
+
+  if (typeof rawDate === "string") {
+    return rawDate.slice(0, 10)
+  }
+
+  if (typeof rawDate === "number") {
+    const date = new Date(rawDate)
+    if (Number.isNaN(date.getTime())) return ""
+    return date.toISOString().slice(0, 10)
+  }
+
+  return ""
+}
 
   const filteredAssignments = assignments.filter((a) => {
     const q = search.toLowerCase().trim()
