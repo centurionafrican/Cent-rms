@@ -254,15 +254,18 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
 
   const weekDates = getWeekDates(weekStart)
 
-  // Fetch assignments on mount and when view mode changes
+  // Fetch assignments
   useEffect(() => {
     async function fetchAssignments() {
       try {
-        const res = await fetch("/api/assignments")
-        if (res.ok) {
-          const data = await res.json()
-          setAssignments(data.assignments || [])
-        }
+        const res = await fetch(
+  `/api/assignments?from=${startDate}&to=${endDate}`
+)
+
+if (res.ok) {
+  const data = await res.json()
+  setWeekAssignments(data.assignments || [])
+}
       } catch (error) {
         console.error("Failed to fetch assignments:", error)
       }
