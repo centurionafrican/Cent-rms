@@ -1367,3 +1367,658 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                       <h4 className="font-semibold text-sm mb-3">Filter Guards By:</h4>
                       <div className="grid grid-cols-2 gap-3">
  
+                        {/* Guard Title */}
+                        <div className="grid gap-2">
+                          <Label className="text-sm">Guard Title</Label>
+                          <Select value={bulkGuardFilters.title || "all"} onValueChange={(v) => setBulkGuardFilters({ ...bulkGuardFilters, title: v === "all" ? "" : v })}>
+                            <SelectTrigger className="h-9"><SelectValue placeholder="All titles" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="all">All titles</SelectItem>
+                              <SelectItem value="Coordinator">Coordinator</SelectItem>
+                              <SelectItem value="Supervisor">Supervisor</SelectItem>
+                              <SelectItem value="Team Leader">Team Leader</SelectItem>
+                              <SelectItem value="Security Guard">Security Guard</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {/* Gender */}
+                        <div className="grid gap-2">
+                          <Label className="text-sm">Gender</Label>
+                          <Select value={bulkGuardFilters.gender || "all"} onValueChange={(v) => setBulkGuardFilters({ ...bulkGuardFilters, gender: v === "all" ? "" : v, maternalStatus: "" })}>
+                            <SelectTrigger className="h-9"><SelectValue placeholder="All genders" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="all">All genders</SelectItem>
+                              <SelectItem value="Male">Male</SelectItem>
+                              <SelectItem value="Female">Female</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {/* Education Level */}
+                        <div className="grid gap-2">
+                          <Label className="text-sm">Education Level</Label>
+                          <Select value={bulkGuardFilters.level || "all"} onValueChange={(v) => setBulkGuardFilters({ ...bulkGuardFilters, level: v === "all" ? "" : v })}>
+                            <SelectTrigger className="h-9"><SelectValue placeholder="All levels" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="all">All levels</SelectItem>
+                              <SelectItem value="Master's Degree">Master's Degree</SelectItem>
+                              <SelectItem value="Bachelor's Degree">Bachelor's Degree</SelectItem>
+                              <SelectItem value="Advanced Level (A Level)">Advanced Level (A Level)</SelectItem>
+                              <SelectItem value="Ordinary Level (O Level)">Ordinary Level (O Level)</SelectItem>
+                              <SelectItem value="Primary Education">Primary Education</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {/* Discipline Level */}
+                        <div className="grid gap-2">
+                          <Label className="text-sm">Discipline Level</Label>
+                          <Select value={bulkGuardFilters.discipline || "all"} onValueChange={(v) => setBulkGuardFilters({ ...bulkGuardFilters, discipline: v === "all" ? "" : v })}>
+                            <SelectTrigger className="h-9"><SelectValue placeholder="All disciplines" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="all">All disciplines</SelectItem>
+                              <SelectItem value="Excellent">Excellent</SelectItem>
+                              <SelectItem value="Very Good">Very Good</SelectItem>
+                              <SelectItem value="Good">Good</SelectItem>
+                              <SelectItem value="Needs Improvement">Needs Improvement</SelectItem>
+                              <SelectItem value="Under Review">Under Review</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+{/* Languages Spoken - Multi-select */}
+                        <div className="grid gap-2">
+                          <Label className="text-sm">Languages Spoken (Select multiple)</Label>
+                          <div className="border rounded p-3 space-y-2 bg-muted/30">
+                            {["English", "French", "Kiswahili", "Kinyarwanda"].map((lang) => (
+                              <div key={lang} className="flex items-center gap-2">
+                                <Checkbox
+                                  id={`lang_${lang}`}
+                                  checked={(bulkGuardFilters.languages || []).includes(lang)}
+                                  onCheckedChange={(checked) => {
+                                    const current = bulkGuardFilters.languages || []
+                                    if (checked) {
+                                      setBulkGuardFilters({ ...bulkGuardFilters, languages: [...current, lang] })
+                                    } else {
+                                      setBulkGuardFilters({ ...bulkGuardFilters, languages: current.filter(l => l !== lang) })
+                                    }
+                                  }}
+                                />
+                                <Label htmlFor={`lang_${lang}`} className="text-sm font-normal cursor-pointer">{lang}</Label>
+                              </div>
+                            ))}
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {bulkGuardFilters.languages?.length ? `${bulkGuardFilters.languages.length} language(s) selected` : "Select to filter"}
+                          </p>
+                        </div>
+
+                        {/* Special Skills */}
+                        <div className="grid gap-2">
+                          <Label className="text-sm">Special Skills</Label>
+                          <Select value={bulkGuardFilters.specialSkills || "all"} onValueChange={(v) => setBulkGuardFilters({ ...bulkGuardFilters, specialSkills: v === "all" ? "" : v })}>
+                            <SelectTrigger className="h-9"><SelectValue placeholder="All skills" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="all">All skills</SelectItem>
+                              <SelectItem value="CPO (Close Protection Officer)">CPO (Close Protection Officer)</SelectItem>
+                              <SelectItem value="Control Room Operations">Control Room Operations</SelectItem>
+                              <SelectItem value="None">No Special Skills</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        
+                         {/* Maternity Status — only when Female is selected */}
+                        {bulkGuardFilters.gender === "Female" && (
+                          <div className="grid gap-2 col-span-2">
+                            <Label className="text-sm">Maternity Status</Label>
+                            <Select value={bulkGuardFilters.maternalStatus || "all"} onValueChange={(v) => setBulkGuardFilters({ ...bulkGuardFilters, maternalStatus: v === "all" ? "" : v })}>
+                              <SelectTrigger className="h-9"><SelectValue placeholder="All statuses" /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="all">All statuses</SelectItem>
+                                <SelectItem value="Not Pregnant">Not Pregnant</SelectItem>
+                                <SelectItem value="Pregnant">Pregnant</SelectItem>
+                                <SelectItem value="On Maternity Leave">On Maternity Leave</SelectItem>
+                                <SelectItem value="Returned from Maternity Leave">Returned from Maternity Leave</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+
+                      </div>
+                    </div>
+                  </div>
+                  <DialogFooter className="flex-shrink-0 border-t pt-4">
+                    <Button variant="outline" onClick={() => setIsBulkDialogOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      onClick={handleBulkAssign}
+                      disabled={bulkLoading || !bulkData.site_id || !bulkData.shift_id || !bulkData.date_from || !bulkData.count}
+                    >
+                      {bulkLoading ? "Assigning..." : "Auto-Assign"}
+                    </Button>
+                  </DialogFooter>
+                </>
+              )}
+            </DialogContent>
+          </Dialog>
+        </div>
+
+        {/* Bulk Reliever Assignment Dialog */}
+        <Dialog open={isRelieverDialogOpen} onOpenChange={setIsRelieverDialogOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Auto-Assign Relievers</DialogTitle>
+              <DialogDescription>
+                Bulk assign relievers to multiple assignments at once
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div>
+                <Label>Select Site</Label>
+                <Select value={bulkRelievingSiteId} onValueChange={handleSiteSelectForReliever}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a site" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sites.map((s) => (
+                      <SelectItem key={s.id} value={String(s.id)}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+                       {bulkRelievingSiteId && (
+                <>
+                  <div>
+                    <Label>Active Guards Available</Label>
+                    <div className="text-sm text-muted-foreground mt-1">
+                      {bulkRelievingGuards.length} active guards ready to be assigned as relievers
+                    </div>
+                    <div className="mt-2 max-h-40 overflow-y-auto space-y-1">
+                      {bulkRelievingGuards.map((g) => (
+                        <div key={g.id} className="text-sm p-2 bg-muted rounded">
+                          {g.first_name} {g.last_name}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="count">Number of Assignments to Assign Relievers</Label>
+                    <Input
+                      id="count"
+                      type="number"
+                      min="1"
+                      value={bulkRelievingCount}
+                      onChange={(e) => setBulkRelievingCount(e.target.value)}
+                      placeholder="1"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsRelieverDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleBulkAssignRelievers}
+                disabled={loading || !bulkRelievingSiteId || !bulkRelievingCount || bulkRelievingGuards.length === 0}
+              >
+                {loading ? "Assigning..." : "Auto-Assign Relievers"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        
+             {/* Bulk Relief Selected Dialog */}
+        <Dialog open={isBulkRelieveDialogOpen} onOpenChange={setIsBulkRelieveDialogOpen}>
+          <DialogContent className="max-w-md flex flex-col max-h-[90vh]">
+            <DialogHeader className="flex-shrink-0">
+              <DialogTitle>Assign Reliever to Selected</DialogTitle>
+              <DialogDescription>
+                Assign the same reliever to {selectedAssignmentIds.length} selected assignment{selectedAssignmentIds.length !== 1 ? "s" : ""}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4 flex-1 overflow-y-auto">
+              {/* Filter Guards By Section */}
+              <div className="border rounded-lg p-4 bg-muted/30 space-y-3">
+                <Label className="text-sm font-semibold">Filter Guards By</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="grid gap-1">
+                    <Label className="text-xs text-muted-foreground">Job Title</Label>
+                    <Input
+                      placeholder="Filter by title..."
+                      value={filterJobTitle}
+                      onChange={(e) => setFilterJobTitle(e.target.value)}
+                      className="h-8 text-sm"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="text-xs text-muted-foreground">Gender</Label>
+                    <Select value={filterGender || "all"} onValueChange={(v) => setFilterGender(v === "all" ? "" : v)}>
+                      <SelectTrigger className="h-8 text-sm">
+                        <SelectValue placeholder="Any" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Any</SelectItem>
+                        <SelectItem value="Male">Male</SelectItem>
+                        <SelectItem value="Female">Female</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="text-xs text-muted-foreground">Discipline Level</Label>
+                    <Input
+                      placeholder="Filter by level..."
+                      value={filterEducationLevel}
+                      onChange={(e) => setFilterEducationLevel(e.target.value)}
+                      className="h-8 text-sm"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="text-xs text-muted-foreground">Special Skills</Label>
+                    <Input
+                      placeholder="Filter by skills..."
+                      value={filterDisciplineRecord}
+                      onChange={(e) => setFilterDisciplineRecord(e.target.value)}
+                      className="h-8 text-sm"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <Label className="text-xs text-muted-foreground">Languages Spoken</Label>
+                    <Input
+                      placeholder="Filter by language..."
+                      value={filterLanguages}
+                      onChange={(e) => setFilterLanguages(e.target.value)}
+                      className="h-8 text-sm"
+                    />
+                  </div>
+                </div>  
+                
+                  {/* Selected Guard Details in Filter Section */}
+                {bulkRelieveGuardId && suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId)) && (
+                  <div className="border-t pt-4 mt-4 space-y-3">
+                    <h4 className="text-xs font-semibold text-muted-foreground">Selected Guard Details</h4>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-muted-foreground">Job Title</p>
+                        <p className="text-xs bg-white p-2 rounded border">{suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId))?.title || "N/A"}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold text-muted-foreground">Gender</p>
+                        <p className="text-xs bg-white p-2 rounded border">{suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId))?.gender || "N/A"}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold text-muted-foreground">Education Level</p>
+                        <p className="text-xs bg-white p-2 rounded border">{suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId))?.education_level || "N/A"}</p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-muted-foreground">Discipline Level</p>
+                        <p className="text-xs bg-white p-2 rounded border">{suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId))?.discipline || "N/A"}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold text-muted-foreground">Languages Spoken</p>
+                        <p className="text-xs bg-white p-2 rounded border overflow-hidden text-ellipsis">{Array.isArray(suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId))?.languages_spoken) ? suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId))?.languages_spoken.join(", ") : suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId))?.languages_spoken || "N/A"}</p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-muted-foreground">Special Skills</p>
+                        <p className="text-xs bg-white p-2 rounded border">{Array.isArray(suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId))?.special_skills) ? suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId))?.special_skills.join(", ") : suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId))?.special_skills || "Auto-filled"}</p>
+                      </div>
+                      {suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId))?.gender?.toLowerCase() === "female" && (
+                        <div>
+                          <p className="text-xs font-semibold text-muted-foreground">Maternal Status</p>
+                          <p className="text-xs bg-white p-2 rounded border">{suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId))?.maternity_status || "N/A"}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {isLoadingSuggestedRelievers ? (
+                <div className="flex items-center justify-center py-8">
+                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
+                </div>
+              ) : suggestedRelievers.length > 0 ? (
+                <div>
+                  <Label className="text-xs font-medium text-muted-foreground mb-2 block">Suggested Available Guards</Label>
+                  <div className="space-y-2 mb-4">
+                    {suggestedRelievers.map((g) => (
+                      <button
+                        key={g.id}
+                        onClick={() => setBulkRelieveGuardId(String(g.id))}
+                        className={`w-full text-left p-3 rounded-lg border-2 transition-colors ${
+                          bulkRelieveGuardId === String(g.id)
+                            ? "border-blue-500 bg-blue-50"
+                            : "border-gray-200 hover:border-gray-300"
+                        }`}
+                      >
+                        <p className="font-medium text-sm">{g.first_name} {g.last_name}</p>
+                        <div className="grid grid-cols-2 gap-2 mt-2">
+                          <p className="text-xs text-muted-foreground"><span className="font-semibold">Discipline Level:</span> {g.discipline || "N/A"}</p>
+                          <p className="text-xs text-muted-foreground"><span className="font-semibold">Education:</span> {g.education_level || "N/A"}</p>
+                          <p className="text-xs text-muted-foreground"><span className="font-semibold">Special Skills:</span> {Array.isArray(g.special_skills) ? g.special_skills.join(", ") : g.special_skills || "N/A"}</p>
+                          {g.gender?.toLowerCase() === "female" && (
+                            <p className="text-xs text-muted-foreground"><span className="font-semibold">Maternal Status:</span> {g.maternity_status || "N/A"}</p>
+                          )}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              
+                          <div>
+                <Label>Or Select Another Guard</Label>
+                <Select value={bulkRelieveGuardId} onValueChange={setBulkRelieveGuardId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a guard" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {guards.filter(g => g.status !== "dismissed" && g.status !== "quit").map((g) => (
+                      <SelectItem key={g.id} value={String(g.id)}>
+                        {g.first_name} {g.last_name} {g.status && `(${g.status})`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter className="flex-shrink-0 border-t pt-4">
+              <Button variant="outline" onClick={() => setIsBulkRelieveDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleBulkRelieve}
+                disabled={isBulkRelieving || !bulkRelieveGuardId}
+              >
+                {isBulkRelieving ? "Assigning..." : "Assign Reliever"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+                 {/* Bulk Status Change Dialog */}
+        <Dialog open={isBulkStatusDialogOpen} onOpenChange={setIsBulkStatusDialogOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Change Status for Selected</DialogTitle>
+              <DialogDescription>
+                Update the status for {selectedAssignmentIds.length} selected assignment{selectedAssignmentIds.length !== 1 ? "s" : ""}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div>
+                <Label>New Status</Label>
+                <Select value={bulkStatusValue} onValueChange={setBulkStatusValue}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="assigned">Assigned</SelectItem>
+                    <SelectItem value="completed">Completed</SelectItem>
+                    <SelectItem value="missed">Missed</SelectItem>
+                    <SelectItem value="on_leave">On Leave</SelectItem>
+                    <SelectItem value="cancelled">Cancelled</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsBulkStatusDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleBulkStatusChange}
+                disabled={isBulkStatusChanging || !bulkStatusValue}
+              >
+                {isBulkStatusChanging ? "Updating..." : "Update Status"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Auto-Assignment Confirmation Dialog */}
+        <Dialog open={isPendingRelieversOpen} onOpenChange={setIsPendingRelieversOpen}>
+          <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Pending Reliever Assignments</DialogTitle>
+              <DialogDescription>
+                {pendingRelieversCount} reliever{pendingRelieversCount !== 1 ? "s" : ""} need{pendingRelieversCount === 1 ? "s" : ""} to be assigned. Review and confirm assignments below.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <p className="text-sm text-muted-foreground">Scroll down to review reliever assignments with the same site, shift, and date requirements from relieved guards.</p>
+              {/* Pending assignments will be populated here */}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsPendingRelieversOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={() => setIsPendingRelieversOpen(false)}>
+                Confirm & Assign
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "list" | "week")} className="w-full">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <CalendarCheck className="h-5 w-5" />
+                Assignments ({filteredAssignments.length})
+              </CardTitle>
+              <TabsList>
+                <TabsTrigger value="list" className="flex items-center gap-2">
+                  <List className="h-4 w-4" />
+                  List      
+                                 </TabsTrigger>
+                <TabsTrigger value="week" className="flex items-center gap-2">
+                  <CalendarDays className="h-4 w-4" />
+                  Weekly
+                </TabsTrigger>
+              </TabsList>
+            </div>
+          </CardHeader>
+        </Card>
+
+        <Card>
+          <CardContent className="pt-6">
+            <TabsContent value="list" className="mt-0">
+              {selectedAssignmentIds.length > 0 && (
+                <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-between">
+                  <span className="text-sm font-medium text-blue-900">{selectedAssignmentIds.length} assignment{selectedAssignmentIds.length !== 1 ? "s" : ""} selected</span>
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => {
+                      setIsBulkStatusDialogOpen(true)
+                    }} className="bg-amber-600 hover:bg-amber-700">
+                      Change Status
+                    </Button>
+                    <Button size="sm" variant="destructive" onClick={handleBulkDelete}>
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      Delete Selected
+                    </Button>
+                    <Button size="sm" onClick={() => {
+                      setFilterJobTitle("")
+                      setFilterGender("")
+                      setFilterEducationLevel("")
+                      setFilterDisciplineRecord("")
+                      setFilterLanguages("")
+                      loadSuggestedRelievers()
+                      setIsBulkRelieveDialogOpen(true)
+                    }} className="bg-blue-600 hover:bg-blue-700">
+                      Assign Reliever to Selected
+                    </Button>
+                  </div>   
+                                  </div>
+              )}
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-12">
+                      <Checkbox 
+                        checked={filteredAssignments.length > 0 && filteredAssignments.every((assignment) => selectedAssignmentIds.includes(assignment.id))}
+                        onCheckedChange={selectAllVisibleAssignments}
+                      />
+                    </TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Guard</TableHead>
+                    <TableHead>Site</TableHead>
+                    <TableHead>Location</TableHead>
+                    <TableHead>Shift</TableHead>
+                    <TableHead>Position</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredAssignments.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={9} className="text-center py-12">
+                        <div className="space-y-2">
+                          <Calendar className="h-12 w-12 mx-auto text-muted-foreground/40" />
+                          <p className="text-muted-foreground font-medium">No assignments found</p>
+                          <p className="text-sm text-muted-foreground">Try adjusting your date range or search filters</p>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    sortedAssignmentDates.flatMap((dateKey) => ([
+                      <TableRow key={`date-${dateKey}`} className="bg-muted/60 hover:bg-muted/60">
+                        <TableCell colSpan={9} className="py-3 font-semibold">
+                          {new Date(`${dateKey}T12:00:00`).toLocaleDateString("en-US", {
+                            weekday: "long",
+                            month: "long",
+                            day: "numeric",
+                            year: "numeric",
+                          })}
+                                                    <span className="ml-2 text-sm font-normal text-muted-foreground">
+                            ({assignmentsByDate[dateKey].length} assignment{assignmentsByDate[dateKey].length === 1 ? "" : "s"})
+                          </span>
+                        </TableCell>
+                      </TableRow>,
+                      ...assignmentsByDate[dateKey]
+                        .slice()
+                        .sort((a, b) =>
+                          a.site_name.localeCompare(b.site_name) ||
+                          a.shift_name.localeCompare(b.shift_name) ||
+                          a.guard_name.localeCompare(b.guard_name)
+                        )
+                        .map((assignment) => (
+                      <TableRow key={assignment.id} className="hover:bg-muted/50 transition-colors">
+                        <TableCell className="w-12">
+                          <Checkbox 
+                            checked={selectedAssignmentIds.includes(assignment.id)}
+                            onCheckedChange={() => toggleAssignmentSelection(assignment.id)}
+                          />
+                        </TableCell>
+                        <TableCell className="font-medium">
+                          {new Date(`${getAssignmentDateKey(assignment.date)}T12:00:00`).toLocaleDateString("en-US", {
+                            weekday: "short",
+                            month: "short",
+                            day: "numeric",
+                          })}
+                        </TableCell>
+                        <TableCell>
+                          <div>
+                            <p className="font-medium">{assignment.guard_name}</p>
+                            <p className="text-xs text-muted-foreground">{assignment.guard_phone}</p>
+                          </div>
+                        </TableCell>
+                        <TableCell>{assignment.site_name}</TableCell>
+                      <TableCell>{assignment.site_province ?? "—"}</TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <div
+                              className="w-3 h-3 rounded-full"
+                              style={{ backgroundColor: assignment.shift_color }}
+                            />
+                            <span>{assignment.shift_name}</span>
+                            <span className="text-xs text-muted-foreground">
+                              ({assignment.shift_start} - {assignment.shift_end})
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {assignment.position
+                            ? <Badge variant="outline" className="text-xs">{assignment.position}</Badge>
+                            : <span className="text-muted-foreground text-xs">—</span>
+                          }
+                        </TableCell>
+                        <TableCell>
+                          <Select 
+                                                      value={assignment.status}
+                            onValueChange={(value) => updateStatus(assignment.id, value)}
+                          >
+                            <SelectTrigger className="w-32">
+                              <Badge
+                                variant={
+                                  assignment.status === "completed"
+                                    ? "default"
+                                    : assignment.status === "scheduled"
+                                    ? "secondary"
+                                    : assignment.status === "missed"
+                                    ? "destructive"
+                                    : "outline"
+                                }
+                                className={
+                                  assignment.status === "completed"
+                                    ? "bg-green-100 text-green-700"
+                                    : ""
+                                }
+                              >
+                                {assignment.status}
+                              </Badge>
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="scheduled">Scheduled</SelectItem>
+                              <SelectItem value="completed">Completed</SelectItem>
+                              <SelectItem value="missed">Missed</SelectItem>
+                              <SelectItem value="relieved">Relieved</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="text-blue-600 hover:text-blue-700 border-blue-200"
+                                    onClick={() => {
+                                      setSelectedAssignment(assignment)
+                                      setIsRelieverDialogOpen(true)
+                                    }}
+                                  >
+                                    <UserPlus className="h-4 w-4" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Set Reliever</TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="text-red-600 hover:text-red-700 border-red-200"
+                                    onClick={() => handleDelete(assignment.id)}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </TooltipTrigger>                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 
