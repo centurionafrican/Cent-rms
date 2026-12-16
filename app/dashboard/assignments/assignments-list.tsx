@@ -2142,4 +2142,29 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                           })}
                         </TableRow>
                       ))
-                    )}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     
+                    )}  
+                   </TableBody>
+                </Table>
+              </div>
+
+              {/* Legend */}
+              <div className="mt-4 flex flex-wrap gap-4 text-sm">
+                <span className="font-medium">Shifts:</span>
+                {shifts.map((shift) => (
+                  <div key={shift.id} className="flex items-center gap-2">
+                    <div
+                      className="w-3 h-3 rounded-full"
+                      style={{ backgroundColor: shift.color || "#6b7280" }}
+                    />
+                    <span>{shift.name}</span>
+                  </div>
+                ))}
+              </div>
+            </TabsContent>
+          </CardContent>
+        </Card>
+      </Tabs>
+    </div>
+  )
+}
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      
