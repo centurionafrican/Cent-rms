@@ -336,15 +336,50 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
     setWeekStart(today)
   }
 
+  // Keep date-only values stable; do not let browser timezone shift the day.
+  function getAssignmentDateKey(rawDate: unknown): string {
+  if (!rawDate) return ""
+
+  if (rawDate instanceof Date) {
+    if (Number.isNaN(rawDate.getTime())) return ""
+    return rawDate.toISOString().slice(0, 10)
+  }
+
+  if (typeof rawDate === "string") {
+    return rawDate.slice(0, 10)
+  }
+
+  if (typeof rawDate === "number") {
+    const date = new Date(rawDate)
+    if (Number.isNaN(date.getTime())) return ""
+    return date.toISOString().slice(0, 10)
+  }
+
+  return ""
+}
+
   const filteredAssignments = assignments.filter((a) => {
     const q = search.toLowerCase().trim()
     const matchesSearch = !q || `${a.guard_name} ${a.site_name} ${a.shift_name} ${a.position ?? ""} ${a.status}`
       .toLowerCase()
       .includes(q)
-    // When searching, skip date filter so all loaded records are reachable
-    const matchesDateRange = q ? true : (a.date >= filterFromDate && a.date <= filterToDate)
+
+    const assignmentDate = getAssignmentDateKey(a.date)
+    const matchesDateRange =
+      assignmentDate >= filterFromDate && assignmentDate <= filterToDate
+
     return matchesSearch && matchesDateRange
   })
+
+  // Group the filtered assignments by calendar date for the List view.
+  const assignmentsByDate = filteredAssignments.reduce((groups, assignment) => {
+    const dateKey = getAssignmentDateKey(assignment.date)
+    if (!groups[dateKey]) groups[dateKey] = []
+    groups[dateKey].push(assignment)
+    return groups
+  }, {} as Record<string, Assignment[]>)
+
+  const sortedAssignmentDates = Object.keys(assignmentsByDate).sort()
 
   async function handleSubmit() {
     if (!formData.guard_id || !formData.site_id || !formData.shift_id || !formData.date_from) {
@@ -1858,7 +1893,28 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filteredAssignments.map((assignment) => (
+                    sortedAssignmentDates.flatMap((dateKey) => ([
+                      <TableRow key={`date-${dateKey}`} className="bg-muted/60 hover:bg-muted/60">
+                        <TableCell colSpan={9} className="py-3 font-semibold">
+                          {new Date(`${dateKey}T12:00:00`).toLocaleDateString("en-US", {
+                            weekday: "long",
+                            month: "long",
+                            day: "numeric",
+                            year: "numeric",
+                          })}
+                          <span className="ml-2 text-sm font-normal text-muted-foreground">
+                            ({assignmentsByDate[dateKey].length} assignment{assignmentsByDate[dateKey].length === 1 ? "" : "s"})
+                          </span>
+                        </TableCell>
+                      </TableRow>,
+                      ...assignmentsByDate[dateKey]
+                        .slice()
+                        .sort((a, b) =>
+                          a.site_name.localeCompare(b.site_name) ||
+                          a.shift_name.localeCompare(b.shift_name) ||
+                          a.guard_name.localeCompare(b.guard_name)
+                        )
+                        .map((assignment) => (
                       <TableRow key={assignment.id} className="hover:bg-muted/50 transition-colors">
                         <TableCell className="w-12">
                           <Checkbox 
@@ -1867,10 +1923,10 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                           />
                         </TableCell>
                         <TableCell className="font-medium">
-                          {new Date(assignment.date).toLocaleDateString("en-US", { 
-                            weekday: "short", 
-                            month: "short", 
-                            day: "numeric" 
+                          {new Date(`${getAssignmentDateKey(assignment.date)}T12:00:00`).toLocaleDateString("en-US", {
+                            weekday: "short",
+                            month: "short",
+                            day: "numeric",
                           })}
                         </TableCell>
                         <TableCell>
@@ -1970,7 +2026,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                           </div>
                         </TableCell>
                       </TableRow>
-                    ))
+                        )),
+                    ]))
                   )}
                 </TableBody>
               </Table>
