@@ -437,4 +437,933 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
     })
   }
   
+   async function handleDelete(id: number) {
+    if (!confirm("Are you sure you want to delete this assignment?")) return
+
+    try {
+      const res = await fetch(`/api/assignments/${id}`, { method: "DELETE" })
+      if (res.ok) {
+        setAssignments((prev) => prev.filter((a) => a.id !== id))
+        router.refresh()
+      }
+    } catch (error) {
+      console.error("Failed to delete assignment:", error)
+    }
+  }
+
+  async function handleBulkDelete() {
+    if (selectedAssignmentIds.length === 0) return
+    if (!confirm(`Are you sure you want to delete ${selectedAssignmentIds.length} selected assignment${selectedAssignmentIds.length === 1 ? "" : "s"}?`)) return
+
+    try {
+      const results = await Promise.all(
+        selectedAssignmentIds.map((id) => fetch(`/api/assignments/${id}`, { method: "DELETE" }))
+      )
+      const deletedIds = selectedAssignmentIds.filter((_, index) => results[index].ok)
+      if (deletedIds.length > 0) {
+        setAssignments((prev) => prev.filter((assignment) => !deletedIds.includes(assignment.id)))
+        setSelectedAssignmentIds((prev) => prev.filter((id) => !deletedIds.includes(id)))
+        router.refresh()
+      }
+      if (deletedIds.length !== selectedAssignmentIds.length) {
+        alert("Some assignments could not be deleted. Please try again.")
+      }
+    } catch (error) {
+      console.error("Failed to delete selected assignments:", error)
+      alert("Failed to delete selected assignments.")
+    }
+  }
+
+  async function updateStatus(id: number, status: string) {
+    try {
+      const res = await fetch(`/api/assignments/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      })
+      if (res.ok) {
+        setAssignments((prev) =>
+          prev.map((a) => (a.id === id ? { ...a, status } : a))
+        )
+      }
+    } catch (error) {
+      console.error("Failed to update status:", error)
+    }
+  }
+
+  async function handleAddReliever() {
+    if (!selectedAssignment || !relieverId) return
+    setLoading(true)
+    try {
+      const res = await fetch(`/api/assignments/${selectedAssignment.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reliever_id: Number(relieverId) }),
+      })
+      if (res.ok) {
+        const relieverGuard = guards.find((g) => g.id === Number(relieverId))
+        setAssignments((prev) =>
+          prev.map((a) =>
+            a.id === selectedAssignment.id
+              ? { ...a, reliever_id: Number(relieverId), reliever_name: `${relieverGuard?.first_name} ${relieverGuard?.last_name}` }
+              : a
+          )
+        )
+        setIsRelieverDialogOpen(false)
+        setRelieverId("")
+        setSelectedAssignment(null)
+      }
+        } catch (error) {
+      console.error("Failed to add reliever:", error)
+      alert("Failed to add reliever. Please try again.")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleBulkRelieve() {
+    if (selectedAssignmentIds.length === 0 || !bulkRelieveGuardId) {
+      alert("Please select at least one assignment and a reliever")
+      return
+    }
+
+    setIsBulkRelieving(true)
+    const relieverAssignments = []
     
+    try {
+      for (const assignmentId of selectedAssignmentIds) {
+        // Update assignment with reliever
+        const res = await fetch(`/api/assignments/${assignmentId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reliever_id: Number(bulkRelieveGuardId) }),
+        })
+
+        if (res.ok) {
+          const relieverGuard = guards.find((g) => g.id === Number(bulkRelieveGuardId))
+          setAssignments((prev) =>
+            prev.map((a) =>
+              a.id === assignmentId
+                ? { ...a, reliever_id: Number(bulkRelieveGuardId), reliever_name: `${relieverGuard?.first_name} ${relieverGuard?.last_name}` }
+                : a
+            )
+          )
+          
+          // Create auto-assignment for the reliever
+          try {
+            const autoRes = await fetch("/api/assignments/create-from-relief", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                relievedAssignmentId: assignmentId,
+                relieverId: Number(bulkRelieveGuardId),
+              }),
+            })
+            
+            if (autoRes.ok) {
+              const autoAssignmentData = await autoRes.json()
+              relieverAssignments.push(autoAssignmentData.assignment)
+            }
+          } catch (autoErr) {
+            console.error("Failed to create auto-assignment:", autoErr)
+          }
+        }
+      }
+      
+         // Show count of pending assignments
+      setPendingRelieversCount(relieverAssignments.length)
+      
+      // Show notification
+      alert(
+        `Successfully assigned ${selectedAssignmentIds.length} relievers. ` +
+        `${relieverAssignments.length} auto-assignment${relieverAssignments.length !== 1 ? "s" : ""} created.`
+      )
+      
+      setIsBulkRelieveDialogOpen(false)
+      setSelectedAssignmentIds([])
+      setBulkRelieveGuardId("")
+      
+      // Show pending assignments confirmation if any
+      if (relieverAssignments.length > 0) {
+        setIsPendingRelieversOpen(true)
+      }
+    } catch (error) {
+      console.error("Failed to bulk relieve:", error)
+      alert("Failed to assign relievers. Please try again.")
+    } finally {
+      setIsBulkRelieving(false)
+    }
+  }
+
+  async function loadSuggestedRelievers() {
+    if (selectedAssignmentIds.length === 0) return
+    
+    setIsLoadingSuggestedRelievers(true)
+    try {
+      // Find available guards with no conflicts on those dates
+      let availableGuards = guards.filter(g => {
+        if (g.status === "dismissed" || g.status === "quit") return false
+        
+        // Check if guard is available for all selected assignments
+        return selectedAssignmentIds.every(assignmentId => {
+          const assignment = assignments.find(a => a.id === assignmentId)
+          if (!assignment) return false
+          
+          // Check for conflicts on the same date
+          const conflictingAssignment = assignments.find(a => 
+            a.guard_id === g.id &&
+            a.id !== assignmentId &&
+            a.date === assignment.date
+          )
+          
+          return !conflictingAssignment
+        })
+      })  
+      
+                 // Apply filters
+      if (filterJobTitle) {
+        availableGuards = availableGuards.filter(g => 
+          g.title?.toLowerCase().includes(filterJobTitle.toLowerCase())
+        )
+      }
+      if (filterGender) {
+        availableGuards = availableGuards.filter(g => 
+          g.gender?.toLowerCase() === filterGender.toLowerCase()
+        )
+      }
+      if (filterEducationLevel) {
+        availableGuards = availableGuards.filter(g => 
+          g.education_level?.toLowerCase().includes(filterEducationLevel.toLowerCase())
+        )
+      }
+      if (filterDisciplineRecord) {
+        availableGuards = availableGuards.filter(g => 
+          g.discipline?.toLowerCase().includes(filterDisciplineRecord.toLowerCase())
+        )
+      }
+      if (filterLanguages) {
+        availableGuards = availableGuards.filter(g => {
+          const languages = Array.isArray(g.languages_spoken) ? g.languages_spoken : []
+          return languages.some(lang => lang?.toLowerCase().includes(filterLanguages.toLowerCase()))
+        })
+      }
+      
+      setSuggestedRelievers(availableGuards.slice(0, 5))
+      if (availableGuards.length > 0) {
+        setBulkRelieveGuardId(String(availableGuards[0].id))
+      }
+    } catch (error) {
+      console.error("Failed to load suggested relievers:", error)
+    } finally {
+      setIsLoadingSuggestedRelievers(false)
+    }
+  }      
+  
+   function toggleAssignmentSelection(id: number) {
+    setSelectedAssignmentIds((prev) =>
+      prev.includes(id) ? prev.filter((aid) => aid !== id) : [...prev, id]
+    )
+  }
+
+  function selectAllVisibleAssignments() {
+    const visibleIds = filteredAssignments.map((assignment) => assignment.id)
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedAssignmentIds.includes(id))
+    if (allVisibleSelected) {
+      setSelectedAssignmentIds((prev) => prev.filter((id) => !visibleIds.includes(id)))
+    } else {
+      setSelectedAssignmentIds((prev) => Array.from(new Set([...prev, ...visibleIds])))
+    }
+  }
+
+  async function handleBulkStatusChange() {
+    if (selectedAssignmentIds.length === 0 || !bulkStatusValue) {
+      alert("Please select at least one assignment and a status")
+      return
+    }
+
+    setIsBulkStatusChanging(true)
+    try {
+      for (const assignmentId of selectedAssignmentIds) {
+        await fetch(`/api/assignments/${assignmentId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: bulkStatusValue }),
+        })
+      }
+
+      setAssignments((prev) =>
+        prev.map((a) =>
+          selectedAssignmentIds.includes(a.id) ? { ...a, status: bulkStatusValue } : a
+        )
+      )
+
+      alert(`Successfully updated status for ${selectedAssignmentIds.length} assignments`)
+      setIsBulkStatusDialogOpen(false)
+      setSelectedAssignmentIds([])
+      setBulkStatusValue("")
+    } catch (error) {
+      console.error("Failed to update status:", error)
+      alert("Failed to update status. Please try again.")
+    } finally {
+      setIsBulkStatusChanging(false)
+    }
+  }
+
+  async function handleBulkAssignRelievers() {
+    if (!bulkRelievingSiteId || !bulkRelievingCount || bulkRelievingGuards.length === 0) {
+      alert("Please select site and at least one guard")
+      return
+    }
+    
+       setLoading(true)
+    try {
+      const count = parseInt(bulkRelievingCount)
+      let guardIndex = 0
+
+      // Get assignments for this site that need relievers
+      const unrelievedAssignments = assignments.filter(
+        a => a.site_id === Number(bulkRelievingSiteId) && !a.reliever_id && a.status === "scheduled"
+      )
+
+      // Assign relievers in a round-robin fashion
+      for (let i = 0; i < Math.min(count, unrelievedAssignments.length); i++) {
+        const assignment = unrelievedAssignments[i]
+        const relieverGuard = bulkRelievingGuards[guardIndex % bulkRelievingGuards.length]
+
+        const res = await fetch(`/api/assignments/${assignment.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reliever_id: relieverGuard.id }),
+        })
+
+        if (res.ok) {
+          setAssignments((prev) =>
+            prev.map((a) =>
+              a.id === assignment.id
+                ? { ...a, reliever_id: relieverGuard.id, reliever_name: `${relieverGuard.first_name} ${relieverGuard.last_name}` }
+                : a
+            )
+          )
+        }
+        guardIndex++
+      }
+
+      alert(`Successfully assigned ${Math.min(count, unrelievedAssignments.length)} relievers`)
+      setIsRelieverDialogOpen(false)
+      setBulkRelievingSiteId("")
+      setBulkRelievingCount("1")
+      setBulkRelievingGuards([])
+    } catch (error) {
+      console.error("Failed to bulk assign relievers:", error)
+      alert("Failed to assign relievers. Please try again.")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  function handleSiteSelectForReliever(siteId: string) {
+    setBulkRelievingSiteId(siteId)
+    // Get active guards
+    setBulkRelievingGuards(guards.filter(g => g.status !== "inactive"))
+  }
+
+ async function handleSiteSelection(siteId: string) {
+    setFormData({ ...formData, site_id: siteId })
+    // Fetch posts for this site
+    try {
+      const res = await fetch(`/api/sites/${siteId}`)
+      if (res.ok) {
+        const data = await res.json()
+        setSelectedSitePosts(data.posts || [])
+        setSelectedPostId("")
+      }
+    } catch (e) {
+      console.error("Error fetching site posts:", e)
+      setSelectedSitePosts([])
+    }
+  }
+
+  async function handleBulkSiteSelection(siteId: string) {
+    setBulkData((prev) => ({ ...prev, site_id: siteId, position: "" }))
+    // Fetch posts for this site so the position dropdown reflects the chosen site
+    try {
+      const res = await fetch(`/api/sites/${siteId}`)
+      if (res.ok) {
+        const data = await res.json()
+        setBulkSitePosts(data.posts || [])
+      }
+    } catch (e) {
+      console.error("Error fetching site posts:", e)
+      setBulkSitePosts([])
+    }
+  }
+
+  async function handleRotation() {
+    setRotationLoading(true)
+    try {
+      const res = await fetch("/api/assignments/rotate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: rotationDate,
+          province: rotationProvince === "all" ? null : rotationProvince,
+        }),
+      })
+      
+          if (res.ok) {
+        const result = await res.json()
+        alert(`Rotation completed! ${result.rotatedCount} assignments rotated for ${rotationDate}.`)
+        setIsRotationDialogOpen(false)
+        // Reload assignments
+        const data = await fetch("/api/assignments").then(r => r.json())
+        setAssignments(data.assignments || [])
+        router.refresh()
+      } else {
+        const error = await res.json()
+        alert(`Rotation failed: ${error.error}`)
+      }
+    } catch (error) {
+      console.error("Failed to rotate shifts:", error)
+      alert("Failed to rotate shifts. Please try again.")
+    } finally {
+      setRotationLoading(false)
+    }
+  }
+
+  async function handleManualBulkAssign() {
+    if (!bulkData.site_id || !bulkData.shift_id || !bulkData.date_from || manualSelectedGuardIds.length === 0) return
+    setManualLoading(true)
+    try {
+      const res = await fetch("/api/assignments/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          site_id: Number(bulkData.site_id),
+          shift_id: Number(bulkData.shift_id),
+          date_from: bulkData.date_from,
+          date_to: bulkData.date_to || bulkData.date_from,
+          guard_ids: manualSelectedGuardIds,
+          auto_assign: false,
+          position: bulkData.position || null,
+        }),
+      })
+      const result = await res.json()
+      if (!res.ok) throw new Error(result.error || "Unable to create assignments")
+      alert(result.message || `Created ${result.created || 0} assignments.`)
+      const data = await fetch("/api/assignments").then((response) => response.json())
+      setAssignments(data.assignments || [])
+      setManualSelectedGuardIds([])
+      setIsManualBulkDialogOpen(false)
+      router.refresh()
+    } catch (error) {
+      console.error("Failed to create manual bulk assignments:", error)
+      alert(error instanceof Error ? error.message : "Failed to create assignments.")
+    } finally {
+      setManualLoading(false)
+    }
+  }
+
+  async function handleBulkAssign() {
+    if (!bulkData.site_id || !bulkData.shift_id || !bulkData.date_from) return
+
+    setBulkLoading(true)
+    setBulkResult(null)
+    try {
+      const res = await fetch("/api/assignments/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          site_id: Number(bulkData.site_id),
+          shift_id: Number(bulkData.shift_id),
+          date_from: bulkData.date_from,
+          date_to: bulkData.date_to || bulkData.date_from,
+          auto_assign: true,
+          guards_needed: bulkData.count ? Number(bulkData.count) : undefined,
+          position: bulkData.position || null,
+        }),
+      })
+
+      if (res.ok) {
+        const result = await res.json()
+        setBulkResult({ assigned: result.guards || 0, total: result.guards || 0 })
+        alert(result.message || `Successfully created ${result.created} assignments`)
+        // Reload assignments
+        const data = await fetch("/api/assignments").then(r => r.json())
+        setAssignments(data.assignments || [])
+        router.refresh()
+      } else {
+        const error = await res.json()
+        alert(`Bulk assign failed: ${error.error}`)
+      }
+    } catch (error) {
+      console.error("Failed to bulk assign:", error)
+      alert("Failed to bulk assign. Please try again.")
+    } finally {
+      setBulkLoading(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-3 flex-1 flex-wrap">
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search guard, site, shift..."
+              className="pl-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="flex items-center gap-2 bg-background border border-input rounded-md px-3 py-2">
+            <CalendarDays className="h-4 w-4 text-muted-foreground" />
+            <Input
+              type="date"
+              value={filterFromDate}
+              onChange={(e) => setFilterFromDate(e.target.value)}
+              className="border-0 p-0 h-auto focus-visible:ring-0"
+            />
+            <span className="text-muted-foreground text-sm">to</span>
+            <Input
+              type="date"
+              value={filterToDate}
+              onChange={(e) => setFilterToDate(e.target.value)}
+              className="border-0 p-0 h-auto focus-visible:ring-0"
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {/* Thursday Rotation Button */}
+          <AlertDialog open={isRotationDialogOpen} onOpenChange={setIsRotationDialogOpen}>
+            <AlertDialogTrigger asChild>
+              <Button variant="outline" className="bg-amber-50 border-amber-300 text-amber-700 hover:bg-amber-100">
+                <RefreshCw className="mr-2 h-4 w-4" />
+                Rotation
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="flex items-center gap-2">
+                  <RefreshCw className="h-5 w-5 text-amber-600" />
+                  Thursday Shift Rotation
+                </AlertDialogTitle>
+                <AlertDialogDescription asChild>
+                  <div className="space-y-3 text-sm text-muted-foreground">
+                    <span className="block">This will rotate all assignments for the selected date:</span>
+                    <ul className="list-disc list-inside space-y-1">
+                      <li>Guards on <strong className="text-foreground">Day Shift</strong> will be moved to <strong className="text-foreground">Night Shift</strong></li>
+                      <li>Guards on <strong className="text-foreground">Night Shift</strong> will be moved to <strong className="text-foreground">Day Shift</strong></li>
+                    </ul>
+                    <div className="pt-2 space-y-3">
+                      <div>
+                        <Label className="text-foreground">Rotation days by province</Label>
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                          {Object.keys(rotationProvinceDays).map((province) => (
+                            <label key={province} className="flex items-center justify-between rounded border px-2 py-1 text-xs">
+                              <span className="font-medium">{province}</span>
+                              <select
+                                className="rounded border bg-background px-1 py-1"
+                                value={rotationProvinceDays[province][0]}
+                                onChange={(event) => setRotationProvinceDays((current) => ({ ...current, [province]: [event.target.value] }))}
+                              >
+                                {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((day) => <option key={day} value={day}>{day}</option>)}
+                              </select>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <Label className="text-foreground">Rotation Date</Label>
+                      <Input
+                        type="date"
+                        value={rotationDate}
+                        onChange={(e) => setRotationDate(e.target.value)}
+                        className="mt-1"
+                      />
+                      </div>
+                    </div>
+                  </div>
+                    </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleRotation}
+                  disabled={rotationLoading}
+                  className="bg-amber-600 hover:bg-amber-700"
+                >
+                  {rotationLoading ? "Rotating..." : "Confirm Rotation"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          {/* Single Assignment Dialog */}
+          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <DialogTrigger asChild>
+              <Button className="bg-primary hover:bg-primary/90">
+                <Plus className="mr-2 h-4 w-4" />
+                Single Assignment
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[520px] flex flex-col max-h-[90vh]">
+              <DialogHeader className="flex-shrink-0">
+                <DialogTitle className="flex items-center gap-2">
+                  <Plus className="h-5 w-5 text-primary" />
+                  Create Assignment
+                </DialogTitle>
+                <DialogDescription>
+                  Assign a guard to a site and shift
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4 overflow-y-auto flex-1 pr-1">
+                <div className="grid gap-2">
+                  <Label className="font-semibold">Select Guard *</Label>
+                  <Select
+                    value={formData.guard_id || ""}
+                    onValueChange={(value) => {
+                      const selectedGuard = guards.find(g => g.id === Number(value))
+                      setFormData({ 
+                        ...formData, 
+                        guard_id: value 
+                      })
+                    }}
+                  >
+                  <SelectTrigger>
+                      <SelectValue placeholder="Choose a guard from the list" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {guards.map((g) => (
+                        <SelectItem key={g.id} value={String(g.id)}>
+                          {g.first_name} {g.last_name} - {g.guard_title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="grid gap-2">
+                    <Label className="text-xs font-semibold text-muted-foreground">Job Title</Label>
+                    <Input disabled value={formData.guard_id ? guards.find(g => g.id === Number(formData.guard_id))?.title || "" : ""} placeholder="Auto-filled" className="bg-muted/50" />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label className="text-xs font-semibold text-muted-foreground">Gender</Label>
+                    <Input disabled value={formData.guard_id ? guards.find(g => g.id === Number(formData.guard_id))?.gender || "" : ""} placeholder="Auto-filled" className="bg-muted/50" />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label className="text-xs font-semibold text-muted-foreground">Education Level</Label>
+                    <Input disabled value={formData.guard_id ? guards.find(g => g.id === Number(formData.guard_id))?.education_level || "" : ""} placeholder="Auto-filled" className="bg-muted/50" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label className="text-xs font-semibold text-muted-foreground">Discipline Level</Label>
+                    <Input disabled value={formData.guard_id ? guards.find(g => g.id === Number(formData.guard_id))?.discipline || "" : ""} placeholder="Auto-filled" className="bg-muted/50" />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label className="text-xs font-semibold text-muted-foreground">Languages Spoken</Label>
+                    <Input disabled value={formData.guard_id ? (guards.find(g => g.id === Number(formData.guard_id))?.languages_spoken || []).join(", ") : ""} placeholder="Auto-filled" className="bg-muted/50" />
+                  </div>
+                </div>
+                <div className="grid gap-2">
+                  <Label className="text-xs font-semibold text-muted-foreground">Special Skills</Label>
+                  <Input disabled value={formData.guard_id ? Array.isArray(guards.find(g => g.id === Number(formData.guard_id))?.special_skills) ? guards.find(g => g.id === Number(formData.guard_id))?.special_skills.join(", ") : guards.find(g => g.id === Number(formData.guard_id))?.special_skills || "" : ""} placeholder="Auto-filled" className="bg-muted/50" />
+                </div>
+                {formData.guard_id && guards.find(g => g.id === Number(formData.guard_id))?.gender?.toLowerCase() === "female" && (
+                  <div className="grid gap-2">
+                    <Label className="text-xs font-semibold text-muted-foreground">Maternal Status</Label>
+                    <Input disabled value={guards.find(g => g.id === Number(formData.guard_id))?.maternity_status || ""} placeholder="Auto-filled" className="bg-muted/50" />
+                  </div>
+                )}
+                <div className="grid gap-2">
+                  <Label className="font-semibold">Security Site Location *</Label>
+                  <Select
+                    value={formData.site_id || ""}
+                    onValueChange={handleSiteSelection}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select the site for assignment" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {sites.map((s) => (
+                        <SelectItem key={s.id} value={String(s.id)}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                      </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label className="font-semibold">Shift Schedule *</Label>
+                  <Select
+                    value={formData.shift_id || ""}
+                    onValueChange={(value) => setFormData({ ...formData, shift_id: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select the work shift" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {shifts.map((sh) => (
+                        <SelectItem key={sh.id} value={String(sh.id)}>
+                          {sh.name} ({sh.start_time} - {sh.end_time})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label className="font-semibold">Position at Site</Label>
+                  <Select
+                    value={formData.position || "none"}
+                    onValueChange={(value) => setFormData({ ...formData, position: value === "none" ? "" : value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select position..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Not specified</SelectItem>
+                      {selectedSitePosts && selectedSitePosts.length > 0 ? (
+                        selectedSitePosts.map((post: Post) => (
+                          <SelectItem key={post.id || post.name} value={post.name}>
+                            {post.name}
+                          </SelectItem>
+                        ))
+                      ) : (
+                        <SelectItem value="General">General</SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                  {selectedSitePosts && selectedSitePosts.length > 0 && (
+                    <div className="text-xs text-muted-foreground">
+                      {selectedSitePosts.length} position{selectedSitePosts.length !== 1 ? "s" : ""} available at this site
+                    </div>
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  <Label className="font-semibold">Assignment Date *</Label>
+                  <Input
+                    type="date"
+                    value={formData.date}
+                    onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label className="text-sm text-muted-foreground">Additional Notes</Label>
+                  <Textarea
+                    value={formData.notes}
+                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                    placeholder="Add any special instructions or notes..."
+                  />
+                </div>
+              </div>
+              <DialogFooter className="flex-shrink-0 border-t pt-4">
+                <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleSubmit}
+                  disabled={loading || !formData.guard_id || !formData.site_id || !formData.shift_id || !formData.date}
+                >
+                  {loading ? "Creating..." : "Create Assignment"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          
+          {/* Manual Bulk Assignment Dialog */}
+          <Dialog open={isManualBulkDialogOpen} onOpenChange={setIsManualBulkDialogOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline" className="border-border text-foreground hover:bg-emerald-600 hover:text-white hover:border-emerald-600 hover:font-bold transition-all">
+                <Users className="mr-2 h-4 w-4" />
+                Assign Existing Guards
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[560px] flex flex-col max-h-[90vh]">
+              <DialogHeader>
+                <DialogTitle>Assign Existing Guards</DialogTitle>
+                <DialogDescription>Choose several guards and assign them to the selected site and shift.</DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4 overflow-y-auto">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label>Site *</Label>
+                    <Select value={bulkData.site_id} onValueChange={handleBulkSiteSelection}>
+                      <SelectTrigger><SelectValue placeholder="Select site" /></SelectTrigger>
+                      <SelectContent>{sites.map((site) => <SelectItem key={site.id} value={String(site.id)}>{site.name}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>Shift *</Label>
+                    <Select value={bulkData.shift_id} onValueChange={(value) => setBulkData({ ...bulkData, shift_id: value })}>
+                      <SelectTrigger><SelectValue placeholder="Select shift" /></SelectTrigger>
+                      <SelectContent>{shifts.map((shift) => <SelectItem key={shift.id} value={String(shift.id)}>{shift.name}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2"><Label>From Date *</Label><Input type="date" value={bulkData.date_from} onChange={(event) => setBulkData({ ...bulkData, date_from: event.target.value })} /></div>
+                  <div className="grid gap-2"><Label>To Date</Label><Input type="date" value={bulkData.date_to} onChange={(event) => setBulkData({ ...bulkData, date_to: event.target.value })} /></div>
+                </div>
+                <div className="grid gap-2">
+                  <Label>Position at Site</Label>
+                  <Select value={bulkData.position || "none"} onValueChange={(value) => setBulkData({ ...bulkData, position: value === "none" ? "" : value })}>
+                    <SelectTrigger><SelectValue placeholder="Select position" /></SelectTrigger>
+                    <SelectContent><SelectItem value="none">Not specified</SelectItem>{bulkSitePosts.map((post) => <SelectItem key={post.id} value={post.name}>{post.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="rounded-md border p-3">
+                  <div className="mb-3 flex items-center justify-between"><Label>Select Guards ({manualSelectedGuardIds.length} selected)</Label><Button type="button" variant="ghost" size="sm" onClick={() => setManualSelectedGuardIds(manualSelectedGuardIds.length === guards.length ? [] : guards.map((guard) => guard.id))}>{manualSelectedGuardIds.length === guards.length ? "Clear all" : "Select all"}</Button></div>
+                  <Input
+                    value={manualGuardSearch}
+                    onChange={(event) => setManualGuardSearch(event.target.value)}
+                    placeholder="Search guards by name, ID, or title..."
+                    aria-label="Search guards"
+                    className="mb-3"
+                  />
+                  <div className="max-h-56 space-y-2 overflow-y-auto">
+                    {guards
+                      .filter((guard) => {
+                        const query = manualGuardSearch.trim().toLowerCase()
+                        if (!query) return true
+                        return `${guard.first_name} ${guard.last_name} ${guard.id} ${guard.guard_title || ""}`.toLowerCase().includes(query)
+                      })
+                      .map((guard) => <label key={guard.id} className="flex cursor-pointer items-center gap-2 rounded p-2 hover:bg-muted"><Checkbox checked={manualSelectedGuardIds.includes(guard.id)} onCheckedChange={(checked) => setManualSelectedGuardIds((current) => checked ? [...new Set([...current, guard.id])] : current.filter((id) => id !== guard.id))} /><span className="text-sm">{guard.first_name} {guard.last_name}{guard.guard_title ? ` — ${guard.guard_title}` : ""}</span></label>)}
+                  </div>
+                </div>
+              </div>
+              <DialogFooter><Button variant="outline" onClick={() => setIsManualBulkDialogOpen(false)}>Cancel</Button><Button onClick={handleManualBulkAssign} disabled={manualLoading || !bulkData.site_id || !bulkData.shift_id || !bulkData.date_from || manualSelectedGuardIds.length === 0}>{manualLoading ? "Assigning..." : `Assign ${manualSelectedGuardIds.length} Guard${manualSelectedGuardIds.length === 1 ? "" : "s"}`}</Button></DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* Auto Assignment Dialog */}
+          <Dialog open={isBulkDialogOpen} onOpenChange={(open) => {
+            setIsBulkDialogOpen(open)
+            if (!open) { setBulkResult(null) }
+          }}>
+            <DialogTrigger asChild>
+              <Button variant="outline" className="bg-primary/5 border-primary/30 text-primary hover:bg-primary/10">
+                <Zap className="mr-2 h-4 w-4" />
+                Auto Assignment
+              </Button>
+              </DialogTrigger>
+            <DialogContent className="sm:max-w-[520px] flex flex-col max-h-[90vh]">
+              <DialogHeader className="flex-shrink-0">
+                <DialogTitle className="flex items-center gap-2">
+                  <Zap className="h-5 w-5 text-primary" />
+                  Bulk Auto-Assignment
+                </DialogTitle>
+                <DialogDescription>
+                  Automatically assign available guards to multiple sites and shifts.
+                </DialogDescription>
+              </DialogHeader>
+              {bulkResult ? (
+                <div className="py-4">
+                  <Alert className="mb-4">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>
+                      Successfully assigned {bulkResult.assigned} of {bulkResult.total} guard{bulkResult.total === 1 ? "" : "s"}.
+                    </AlertDescription>
+                  </Alert>
+                  <Button onClick={() => setIsBulkDialogOpen(false)} className="w-full">
+                    Close
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <div className="grid gap-4 py-4 overflow-y-auto flex-1 pr-1">
+                    <div className="grid gap-2">
+                      <Label>Site *</Label>
+                      <Select
+                        value={bulkData.site_id || ""}
+                        onValueChange={handleBulkSiteSelection}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select site" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {sites.map((s) => (
+                            <SelectItem key={s.id} value={String(s.id)}>
+                              {s.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label>Shift *</Label>
+                      <Select
+                        value={bulkData.shift_id || ""}
+                        onValueChange={(v) => setBulkData({ ...bulkData, shift_id: v })}
+                      >
+                      <SelectTrigger>
+                          <SelectValue placeholder="Select shift" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {shifts.map((sh) => (
+                            <SelectItem key={sh.id} value={String(sh.id)}>
+                              {sh.name} ({sh.start_time} - {sh.end_time})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="grid gap-2">
+                        <Label>From Date *</Label>
+                        <Input
+                          type="date"
+                          value={bulkData.date_from}
+                          onChange={(e) => setBulkData({ ...bulkData, date_from: e.target.value })}
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label>To Date</Label>
+                        <Input
+                          type="date"
+                          value={bulkData.date_to}
+                          onChange={(e) => setBulkData({ ...bulkData, date_to: e.target.value })}
+                        />
+                        <p className="text-xs text-muted-foreground">Leave same as From Date for single day</p>
+                      </div>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label>Number of Guards *</Label>
+                      <Input
+                        type="number"
+                        min="1"
+                        value={bulkData.count}
+                        onChange={(e) => setBulkData({ ...bulkData, count: e.target.value })}
+                        placeholder="1"
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label>Position at Site</Label>
+                      <Select
+                        value={bulkData.position || "none"}
+                        onValueChange={(v) => setBulkData({ ...bulkData, position: v === "none" ? "" : v })}
+                      >
+                        <SelectTrigger><SelectValue placeholder="Select position..." /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">Not specified</SelectItem>
+                          {bulkSitePosts && bulkSitePosts.length > 0 ? (
+                            bulkSitePosts.map((post: Post) => (
+                              <SelectItem key={post.id || post.name} value={post.name}>
+                                {post.name}
+                              </SelectItem>
+                            ))
+                          ) : (
+                            <SelectItem value="General">General</SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
+                      {bulkSitePosts && bulkSitePosts.length > 0 && (
+                        <div className="text-xs text-muted-foreground">
+                          {bulkSitePosts.length} position{bulkSitePosts.length !== 1 ? "s" : ""} available at this site
+                        </div>
+                      )}
+                    </div>
+                    <div className="border-t pt-4">
+                      <h4 className="font-semibold text-sm mb-3">Filter Guards By:</h4>
+                      <div className="grid grid-cols-2 gap-3">
+ 
