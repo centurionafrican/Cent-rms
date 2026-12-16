@@ -134,7 +134,11 @@ function formatShortDate(date: Date): string {
 }
 
 function formatDateKey(date: Date): string {
-  return date.toISOString().split("T")[0]
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+
+  return `${year}-${month}-${day}`
 }
 
 interface AssignmentsListProps {
@@ -293,15 +297,9 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
   }, [weekStart, viewMode])
 
   // Helper to normalize date to YYYY-MM-DD format in LOCAL timezone
-  function normalizeDate(rawDate: string): string {
-    if (!rawDate) return ""
-    // Parse the date and get the local date representation
-    const date = new Date(rawDate)
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, "0")
-    const day = String(date.getDate()).padStart(2, "0")
-    return `${year}-${month}-${day}`
-  }
+  function normalizeDate(rawDate: unknown): string {
+  return getAssignmentDateKey(rawDate)
+}
 
   // Group assignments by date and then by guard for weekly view
   const assignmentsByDateAndGuard = weekAssignments.reduce((acc, a) => {
