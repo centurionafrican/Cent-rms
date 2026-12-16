@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server"
 import { sql } from "@/lib/db"
 import { getReportAccessResponse } from "@/lib/auth"
@@ -11,35 +12,85 @@ export async function GET(request: Request) {
     const from = searchParams.get("from")
     const to = searchParams.get("to")
 
+    // Both dates must be provided together
+    if ((from && !to) || (!from && to)) {
+      return NextResponse.json(
+        { error: "Both from and to dates are required." },
+        { status: 400 }
+      )
+    }
+
+    // Validate YYYY-MM-DD dates
+    const isValidDate = (value: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+
+      const date = new Date(`${value}T00:00:00.000Z`)
+      return !Number.isNaN(date.getTime()) &&
+        date.toISOString().slice(0, 10) === value
+    }
+
+    if (from && to) {
+      if (!isValidDate(from) || !isValidDate(to)) {
+        return NextResponse.json(
+          { error: "Invalid date format. Use YYYY-MM-DD." },
+          { status: 400 }
+        )
+      }
+
+      if (from > to) {
+        return NextResponse.json(
+          { error: "The end date cannot be before the start date." },
+          { status: 400 }
+        )
+      }
+    }
+
     let assignments
+
     if (from && to) {
       assignments = await sql`
-        SELECT 
-          a.id, a.date, a.status, a.notes,
-          g.first_name || ' ' || g.last_name as guard_name,
-          s.name as site_name,
-          s.province as site_province,
-          sh.name as shift_name,
-          sh.start_time, sh.end_time,
-          r.first_name || ' ' || r.last_name as reliever_name
+        SELECT
+          a.id,
+          a.guard_id,
+          a.site_id,
+          a.shift_id,
+          a.reliever_id,
+          a.date,
+          a.status,
+          a.notes,
+          g.first_name || ' ' || g.last_name AS guard_name,
+          s.name AS site_name,
+          s.province AS site_province,
+          sh.name AS shift_name,
+          sh.start_time,
+          sh.end_time,
+          r.first_name || ' ' || r.last_name AS reliever_name
         FROM assignments a
         JOIN guards g ON g.id = a.guard_id
         JOIN sites s ON s.id = a.site_id
         JOIN shifts sh ON sh.id = a.shift_id
         LEFT JOIN guards r ON r.id = a.reliever_id
         WHERE a.date >= ${from} AND a.date <= ${to}
-        ORDER BY a.date DESC, sh.start_time ASC, a.id DESC
+        ORDER BY a.date ASC, sh.start_time ASC, a.id ASC
       `
     } else {
       assignments = await sql`
-        SELECT 
-          a.id, a.date, a.status, a.notes,
-          g.first_name || ' ' || g.last_name as guard_name,
-          s.name as site_name,
-          s.province as site_province,
-          sh.name as shift_name,
-          sh.start_time, sh.end_time,
-          r.first_name || ' ' || r.last_name as reliever_name
+        SELECT
+          a.id,
+          a.guard_id,
+          a.site_id,
+          a.shift_id,
+          a.reliever_id,
+          a.date,
+          a.status,
+          a.notes,
+          g.first_name || ' ' || g.last_name AS guard_name,
+          s.name AS site_name,
+          s.province AS site_province,
+          sh.name AS shift_name,
+          sh.start_time,
+          sh.end_time,
+          r.first_name || ' ' || r.last_name AS reliever_name
         FROM assignments a
         JOIN guards g ON g.id = a.guard_id
         JOIN sites s ON s.id = a.site_id
@@ -49,34 +100,12 @@ export async function GET(request: Request) {
       `
     }
 
-    const headers = ["ID", "Date", "Guard", "Site", "Province", "Shift", "Start Time", "End Time", "Status", "Reliever", "Notes"]
-    const rows = assignments.map(a => [
-      a.id,
-      a.date,
-      a.guard_name,
-      a.site_name,
-      a.site_province || "",
-      a.shift_name,
-      a.start_time,
-      a.end_time,
-      a.status,
-      a.reliever_name || "",
-      a.notes || ""
-    ])
-
-    const csv = [
-      headers.join(","),
-      ...rows.map(row => row.map(cell => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(","))
-    ].join("\n")
-
-    return new NextResponse(csv, {
-      headers: {
-        "Content-Type": "text/csv",
-        "Content-Disposition": `attachment; filename=assignments-report-${from}-to-${to}.csv`
-      }
-    })
+    return NextResponse.json({ assignments })
   } catch (error) {
-    console.error("Error generating assignments report:", error)
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+    console.error("Error fetching assignments:", error)
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    )
   }
 }

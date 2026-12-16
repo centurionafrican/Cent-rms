@@ -94,7 +94,7 @@ interface Guard {
 }
 
 interface Site {
-  id: number
+ id: number
   name: string
   guards_needed?: number
   posts?: Post[]
@@ -119,7 +119,9 @@ interface Shift {
 function getWeekDates(startDate: Date): Date[] {
   const dates: Date[] = []
   const start = new Date(startDate)
-  start.setDate(start.getDate() - start.getDay()) // Start from Sunday
+  const daysSinceMonday = (start.getDay() + 6) % 7
+  start.setDate(start.getDate() - daysSinceMonday)
+  start.setHours(0, 0, 0, 0)
   for (let i = 0; i < 7; i++) {
     const date = new Date(start)
     date.setDate(start.getDate() + i)
@@ -134,7 +136,11 @@ function formatShortDate(date: Date): string {
 }
 
 function formatDateKey(date: Date): string {
-  return date.toISOString().split("T")[0]
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+
+  return `${year}-${month}-${day}`
 }
 
 interface AssignmentsListProps {
@@ -153,7 +159,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState("")
   const [dateFilter, setDateFilter] = useState("")
-  const [filterFromDate, setFilterFromDate] = useState(new Date().toISOString().split("T")[0])
+  const [filterFromDate, setFilterFromDate] = useState(formatDateKey(new Date()))
   const [filterToDate, setFilterToDate] = useState(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0])
   const [relieverId, setRelieverId] = useState("")
   const [bulkRelievingSiteId, setBulkRelievingSiteId] = useState("")
@@ -188,9 +194,9 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
     guard_id: "",
     site_id: "",
     shift_id: "",
-    date: new Date().toISOString().split("T")[0],
-    date_from: new Date().toISOString().split("T")[0],
-    date_to: new Date().toISOString().split("T")[0],
+    date: formatDateKey(new Date()),
+    date_from: formatDateKey(new Date()),
+    date_to: formatDateKey(new Date()),
     notes: "",
     position: "",
   })
@@ -213,8 +219,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
   const [bulkData, setBulkData] = useState({
     site_id: "",
     shift_id: "",
-    date_from: new Date().toISOString().split("T")[0],
-    date_to: new Date().toISOString().split("T")[0],
+    date_from: formatDateKey(new Date()),
+    date_to: formatDateKey(new Date()),
     count: "",
     position: "",
   })
@@ -239,7 +245,9 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
   const [viewMode, setViewMode] = useState<"list" | "week">("list")
   const [weekStart, setWeekStart] = useState(() => {
     const today = new Date()
-    today.setDate(today.getDate() - today.getDay()) // Start from Sunday
+    const daysSinceMonday = (today.getDay() + 6) % 7
+    today.setDate(today.getDate() - daysSinceMonday)
+    today.setHours(0, 0, 0, 0)
     return today
   })
   const [weekAssignments, setWeekAssignments] = useState<Assignment[]>([])
@@ -250,23 +258,20 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
 
   const weekDates = getWeekDates(weekStart)
 
-  // Fetch assignments on mount and when view mode changes
+  // Fetch all assignments for the List view.
   useEffect(() => {
     async function fetchAssignments() {
       try {
-        const res = await fetch("/api/assignments")
-        if (res.ok) {
-          const data = await res.json()
-          setAssignments(data.assignments || [])
-        }
+        const res = await fetch("/api/assignments", { cache: "no-store" })
+        if (!res.ok) throw new Error("Unable to load assignments")
+        const data = await res.json()
+        setAssignments(data.assignments || [])
       } catch (error) {
         console.error("Failed to fetch assignments:", error)
       }
     }
 
-    if (viewMode === "list") {
-      fetchAssignments()
-    }
+    if (viewMode === "list") fetchAssignments()
   }, [viewMode])
 
   // Fetch assignments for the selected week
@@ -293,15 +298,9 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
   }, [weekStart, viewMode])
 
   // Helper to normalize date to YYYY-MM-DD format in LOCAL timezone
-  function normalizeDate(rawDate: string): string {
-    if (!rawDate) return ""
-    // Parse the date and get the local date representation
-    const date = new Date(rawDate)
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, "0")
-    const day = String(date.getDate()).padStart(2, "0")
-    return `${year}-${month}-${day}`
-  }
+  function normalizeDate(rawDate: unknown): string {
+  return getAssignmentDateKey(rawDate)
+}
 
   // Group assignments by date and then by guard for weekly view
   const assignmentsByDateAndGuard = weekAssignments.reduce((acc, a) => {
@@ -332,33 +331,36 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
 
   function goToCurrentWeek() {
     const today = new Date()
-    today.setDate(today.getDate() - today.getDay())
+    const daysSinceMonday = (today.getDay() + 6) % 7
+    today.setDate(today.getDate() - daysSinceMonday)
+    today.setHours(0, 0, 0, 0)
     setWeekStart(today)
   }
 
   // Keep date-only values stable; do not let browser timezone shift the day.
   function getAssignmentDateKey(rawDate: unknown): string {
-  if (!rawDate) return ""
+    if (rawDate === null || rawDate === undefined || rawDate === "") return ""
 
-  if (rawDate instanceof Date) {
-    if (Number.isNaN(rawDate.getTime())) return ""
-    return rawDate.toISOString().slice(0, 10)
+    if (typeof rawDate === "string") {
+      // PostgreSQL DATE values are returned as YYYY-MM-DD strings.
+      return rawDate.length >= 10 ? rawDate.slice(0, 10) : ""
+    }
+
+    if (rawDate instanceof Date) {
+      if (Number.isNaN(rawDate.getTime())) return ""
+      return formatDateKey(rawDate)
+    }
+
+    if (typeof rawDate === "number") {
+      const date = new Date(rawDate)
+      if (Number.isNaN(date.getTime())) return ""
+      return formatDateKey(date)
+    }
+
+    return ""
   }
-
-  if (typeof rawDate === "string") {
-    return rawDate.slice(0, 10)
-  }
-
-  if (typeof rawDate === "number") {
-    const date = new Date(rawDate)
-    if (Number.isNaN(date.getTime())) return ""
-    return date.toISOString().slice(0, 10)
-  }
-
-  return ""
-}
-
-  const filteredAssignments = assignments.filter((a) => {
+  
+ const filteredAssignments = assignments.filter((a) => {
     const q = search.toLowerCase().trim()
     const matchesSearch = !q || `${a.guard_name} ${a.site_name} ${a.shift_name} ${a.position ?? ""} ${a.status}`
       .toLowerCase()
@@ -427,15 +429,15 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
       guard_id: "",
       site_id: "",
       shift_id: "",
-      date: new Date().toISOString().split("T")[0],
-      date_from: new Date().toISOString().split("T")[0],
-      date_to: new Date().toISOString().split("T")[0],
+      date: formatDateKey(new Date()),
+      date_from: formatDateKey(new Date()),
+      date_to: formatDateKey(new Date()),
       notes: "",
       position: "",
     })
   }
-
-  async function handleDelete(id: number) {
+  
+   async function handleDelete(id: number) {
     if (!confirm("Are you sure you want to delete this assignment?")) return
 
     try {
@@ -511,7 +513,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
         setRelieverId("")
         setSelectedAssignment(null)
       }
-    } catch (error) {
+        } catch (error) {
       console.error("Failed to add reliever:", error)
       alert("Failed to add reliever. Please try again.")
     } finally {
@@ -567,8 +569,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
           }
         }
       }
-
-      // Show count of pending assignments
+      
+         // Show count of pending assignments
       setPendingRelieversCount(relieverAssignments.length)
       
       // Show notification
@@ -616,9 +618,9 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
           
           return !conflictingAssignment
         })
-      })
+      })  
       
-      // Apply filters
+                 // Apply filters
       if (filterJobTitle) {
         availableGuards = availableGuards.filter(g => 
           g.title?.toLowerCase().includes(filterJobTitle.toLowerCase())
@@ -655,9 +657,9 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
     } finally {
       setIsLoadingSuggestedRelievers(false)
     }
-  }
-
-  function toggleAssignmentSelection(id: number) {
+  }      
+  
+   function toggleAssignmentSelection(id: number) {
     setSelectedAssignmentIds((prev) =>
       prev.includes(id) ? prev.filter((aid) => aid !== id) : [...prev, id]
     )
@@ -712,8 +714,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
       alert("Please select site and at least one guard")
       return
     }
-
-    setLoading(true)
+    
+       setLoading(true)
     try {
       const count = parseInt(bulkRelievingCount)
       let guardIndex = 0
@@ -765,7 +767,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
     setBulkRelievingGuards(guards.filter(g => g.status !== "inactive"))
   }
 
-  async function handleSiteSelection(siteId: string) {
+ async function handleSiteSelection(siteId: string) {
     setFormData({ ...formData, site_id: siteId })
     // Fetch posts for this site
     try {
@@ -807,8 +809,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
           province: rotationProvince === "all" ? null : rotationProvince,
         }),
       })
-
-      if (res.ok) {
+      
+          if (res.ok) {
         const result = await res.json()
         alert(`Rotation completed! ${result.rotatedCount} assignments rotated for ${rotationDate}.`)
         setIsRotationDialogOpen(false)
@@ -982,7 +984,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                       </div>
                     </div>
                   </div>
-                  </AlertDialogDescription>
+                    </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -1028,7 +1030,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                       })
                     }}
                   >
-                    <SelectTrigger>
+                  <SelectTrigger>
                       <SelectValue placeholder="Choose a guard from the list" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1089,7 +1091,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                           {s.name}
                         </SelectItem>
                       ))}
-                    </SelectContent>
+                      </SelectContent>
                   </Select>
                 </div>
                 <div className="grid gap-2">
@@ -1168,7 +1170,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
               </DialogFooter>
             </DialogContent>
           </Dialog>
-
+          
           {/* Manual Bulk Assignment Dialog */}
           <Dialog open={isManualBulkDialogOpen} onOpenChange={setIsManualBulkDialogOpen}>
             <DialogTrigger asChild>
@@ -1244,7 +1246,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                 <Zap className="mr-2 h-4 w-4" />
                 Auto Assignment
               </Button>
-            </DialogTrigger>
+              </DialogTrigger>
             <DialogContent className="sm:max-w-[520px] flex flex-col max-h-[90vh]">
               <DialogHeader className="flex-shrink-0">
                 <DialogTitle className="flex items-center gap-2">
@@ -1294,7 +1296,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                         value={bulkData.shift_id || ""}
                         onValueChange={(v) => setBulkData({ ...bulkData, shift_id: v })}
                       >
-                        <SelectTrigger>
+                      <SelectTrigger>
                           <SelectValue placeholder="Select shift" />
                         </SelectTrigger>
                         <SelectContent>
@@ -1364,7 +1366,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                     <div className="border-t pt-4">
                       <h4 className="font-semibold text-sm mb-3">Filter Guards By:</h4>
                       <div className="grid grid-cols-2 gap-3">
-
+ 
                         {/* Guard Title */}
                         <div className="grid gap-2">
                           <Label className="text-sm">Guard Title</Label>
@@ -1425,7 +1427,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                           </Select>
                         </div>
 
-                        {/* Languages Spoken - Multi-select */}
+{/* Languages Spoken - Multi-select */}
                         <div className="grid gap-2">
                           <Label className="text-sm">Languages Spoken (Select multiple)</Label>
                           <div className="border rounded p-3 space-y-2 bg-muted/30">
@@ -1465,8 +1467,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                             </SelectContent>
                           </Select>
                         </div>
-
-                        {/* Maternity Status — only when Female is selected */}
+                        
+                         {/* Maternity Status — only when Female is selected */}
                         {bulkGuardFilters.gender === "Female" && (
                           <div className="grid gap-2 col-span-2">
                             <Label className="text-sm">Maternity Status</Label>
@@ -1529,7 +1531,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                 </Select>
               </div>
 
-              {bulkRelievingSiteId && (
+                       {bulkRelievingSiteId && (
                 <>
                   <div>
                     <Label>Active Guards Available</Label>
@@ -1572,8 +1574,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
             </DialogFooter>
           </DialogContent>
         </Dialog>
-
-        {/* Bulk Relief Selected Dialog */}
+        
+             {/* Bulk Relief Selected Dialog */}
         <Dialog open={isBulkRelieveDialogOpen} onOpenChange={setIsBulkRelieveDialogOpen}>
           <DialogContent className="max-w-md flex flex-col max-h-[90vh]">
             <DialogHeader className="flex-shrink-0">
@@ -1636,9 +1638,9 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                       className="h-8 text-sm"
                     />
                   </div>
-                </div>
-
-                {/* Selected Guard Details in Filter Section */}
+                </div>  
+                
+                  {/* Selected Guard Details in Filter Section */}
                 {bulkRelieveGuardId && suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId)) && (
                   <div className="border-t pt-4 mt-4 space-y-3">
                     <h4 className="text-xs font-semibold text-muted-foreground">Selected Guard Details</h4>
@@ -1715,7 +1717,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                 </div>
               ) : null}
               
-              <div>
+                          <div>
                 <Label>Or Select Another Guard</Label>
                 <Select value={bulkRelieveGuardId} onValueChange={setBulkRelieveGuardId}>
                   <SelectTrigger>
@@ -1745,7 +1747,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
           </DialogContent>
         </Dialog>
 
-        {/* Bulk Status Change Dialog */}
+                 {/* Bulk Status Change Dialog */}
         <Dialog open={isBulkStatusDialogOpen} onOpenChange={setIsBulkStatusDialogOpen}>
           <DialogContent className="max-w-md">
             <DialogHeader>
@@ -1821,8 +1823,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
               <TabsList>
                 <TabsTrigger value="list" className="flex items-center gap-2">
                   <List className="h-4 w-4" />
-                  List
-                </TabsTrigger>
+                  List      
+                                 </TabsTrigger>
                 <TabsTrigger value="week" className="flex items-center gap-2">
                   <CalendarDays className="h-4 w-4" />
                   Weekly
@@ -1859,8 +1861,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                     }} className="bg-blue-600 hover:bg-blue-700">
                       Assign Reliever to Selected
                     </Button>
-                  </div>
-                </div>
+                  </div>   
+                                  </div>
               )}
               <Table>
                 <TableHeader>
@@ -1902,7 +1904,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                             day: "numeric",
                             year: "numeric",
                           })}
-                          <span className="ml-2 text-sm font-normal text-muted-foreground">
+                                                    <span className="ml-2 text-sm font-normal text-muted-foreground">
                             ({assignmentsByDate[dateKey].length} assignment{assignmentsByDate[dateKey].length === 1 ? "" : "s"})
                           </span>
                         </TableCell>
@@ -1956,8 +1958,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                           }
                         </TableCell>
                         <TableCell>
-                          <Select
-                            value={assignment.status}
+                          <Select 
+                                                      value={assignment.status}
                             onValueChange={(value) => updateStatus(assignment.id, value)}
                           >
                             <SelectTrigger className="w-32">
@@ -2019,8 +2021,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                                   >
                                     <Trash2 className="h-4 w-4" />
                                   </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>Delete Assignment</TooltipContent>
+                                </TooltipTrigger> 
+                                 <TooltipContent>Delete Assignment</TooltipContent>
                               </Tooltip>
                             </TooltipProvider>
                           </div>
@@ -2059,7 +2061,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                       <TableHead className="sticky left-0 bg-background min-w-[150px]">Guard</TableHead>
                       {weekDates.map((date) => (
                         <TableHead key={formatDateKey(date)} className="min-w-[140px] text-center">
-                          <div className={`${formatDateKey(date) === new Date().toISOString().split("T")[0] ? "text-primary font-bold" : ""}`}>
+                          <div className={`${formatDateKey(date) === formatDateKey(new Date()) ? "text-primary font-bold" : ""}`}>
                             {formatShortDate(date)}
                           </div>
                         </TableHead>
@@ -2091,7 +2093,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                           {weekDates.map((date) => {
                             const dateKey = formatDateKey(date)
                             const dayAssignments = assignmentsByDateAndGuard[dateKey]?.[guard.id] || []
-                            const isToday = dateKey === new Date().toISOString().split("T")[0]
+                            const isToday = dateKey === formatDateKey(new Date())
                             return (
                               <TableCell key={dateKey} className={`p-2 text-center ${isToday ? "bg-primary/5" : ""}`}>
                                 {dayAssignments.length === 0 ? (
@@ -2140,8 +2142,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                           })}
                         </TableRow>
                       ))
-                    )}
-                  </TableBody>
+                    )}  
+                   </TableBody>
                 </Table>
               </div>
 
@@ -2165,3 +2167,4 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
     </div>
   )
 }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      
