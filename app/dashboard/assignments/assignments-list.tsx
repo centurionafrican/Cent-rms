@@ -2021,4 +2021,125 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                                   >
                                     <Trash2 className="h-4 w-4" />
                                   </Button>
-                                </TooltipTrigger>                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 
+                                </TooltipTrigger> 
+                                 <TooltipContent>Delete Assignment</TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                        )),
+                    ]))
+                  )}
+                </TableBody>
+              </Table>
+            </TabsContent>
+            <TabsContent value="week" className="mt-0">
+              {/* Week Navigation */}
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={goToPreviousWeek}>
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={goToCurrentWeek}>
+                    Today
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={goToNextWeek}>
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+                <span className="font-medium">
+                  {weekDates[0].toLocaleDateString("en-US", { month: "long", day: "numeric" })} - {weekDates[6].toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+                </span>
+              </div>
+
+              {/* Weekly Roster Table */}
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="sticky left-0 bg-background min-w-[150px]">Guard</TableHead>
+                      {weekDates.map((date) => (
+                        <TableHead key={formatDateKey(date)} className="min-w-[140px] text-center">
+                          <div className={`${formatDateKey(date) === formatDateKey(new Date()) ? "text-primary font-bold" : ""}`}>
+                            {formatShortDate(date)}
+                          </div>
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {weekLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={8} className="text-center py-8">
+                          <div className="flex items-center justify-center gap-2">
+                            <RefreshCw className="h-4 w-4 animate-spin" />
+                            Loading week data...
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ) : assignedGuards.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
+                          No assignments found for this week.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      assignedGuards.map((guard) => (
+                        <TableRow key={guard.id}>
+                          <TableCell className="sticky left-0 bg-background font-medium">
+                            {guard.name}
+                          </TableCell>
+                          {weekDates.map((date) => {
+                            const dateKey = formatDateKey(date)
+                            const dayAssignments = assignmentsByDateAndGuard[dateKey]?.[guard.id] || []
+                            const isToday = dateKey === formatDateKey(new Date())
+                            return (
+                              <TableCell key={dateKey} className={`p-2 text-center ${isToday ? "bg-primary/5" : ""}`}>
+                                {dayAssignments.length === 0 ? (
+                                  <div className="flex justify-center">
+                                    <X className="h-5 w-5 text-muted-foreground/30" />
+                                  </div>
+                                ) : (
+                                  <TooltipProvider>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <div className="flex flex-col items-center gap-1 cursor-pointer">
+                                          {dayAssignments.map((a) => (
+                                            <div key={a.id} className="flex items-center gap-1">
+                                              <div
+                                                className="w-6 h-6 rounded-full flex items-center justify-center"
+                                                style={{ backgroundColor: a.shift_color || "#22c55e" }}
+                                              >
+                                                {a.shift_name?.toLowerCase().includes("night") ? (
+                                                  <Moon className="h-3 w-3 text-white" />
+                                                ) : (
+                                                  <Sun className="h-3 w-3 text-white" />
+                                                )}
+                                              </div>
+                                              {a.status === "completed" && (
+                                                <Check className="h-4 w-4 text-green-600" />
+                                              )}
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </TooltipTrigger>
+                                      <TooltipContent side="top" className="max-w-xs">
+                                        {dayAssignments.map((a) => (
+                                          <div key={a.id} className="text-xs space-y-1 p-1">
+                                            <div className="font-semibold">{a.site_name}</div>
+                                            <div>{a.shift_name}: {a.shift_start?.slice(0, 5)} - {a.shift_end?.slice(0, 5)}</div>
+                                            <div className="capitalize">Status: {a.status}</div>
+                                            {a.reliever_name && <div className="text-amber-500">Reliever: {a.reliever_name}</div>}
+                                          </div>
+                                        ))}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  </TooltipProvider>
+                                )}
+                              </TableCell>
+                            )
+                          })}
+                        </TableRow>
+                      ))
+                    )}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     
