@@ -20,7 +20,7 @@ export interface PrintReportOptions {
   signatories?: PrintSignatory[]
 }
 
-const COMPANY_NAME = "CENTURION AFRICAN SECURITY SERVICES"
+const COMPANY_NAME = "CENTURION AFRICA LIMITED"
 
 interface Signatory {
   name: string
@@ -37,6 +37,7 @@ const SIGNATORIES: Signatory[] = [
   {
     name: "Josette Musaninkindi",
     title: "Human Resource",
+    signature: "/josette-signature.png"
   },
   {
     name: "Patrick Gasana Rugomboka",
