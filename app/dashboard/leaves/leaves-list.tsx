@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -156,18 +155,7 @@ function ApprovalStep({ label, approved, approverName, approvedAt, isNext, signa
           </div>
         )}
       </div>
-      {approved === true && signatureUrl && (
-        <div className="h-10 w-32 overflow-hidden rounded-sm border bg-signature-paper">
-          <Image
-            src={signatureUrl}
-            alt={`${approverName || label} signature`}
-            width={960}
-            height={1280}
-            className="h-full w-full object-cover"
-            style={{ objectPosition: "center 56%" }}
-          />
-        </div>
-      )}
+      
     </div>
   )
 }
