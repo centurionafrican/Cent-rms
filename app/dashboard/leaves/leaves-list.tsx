@@ -636,7 +636,7 @@ export function LeavesList({
         },
         {
           label: "Total Approved Days",
-          value: String(totalWorkingDays),
+          value: String(totalApprovedDays),
         },
       ],
     })
