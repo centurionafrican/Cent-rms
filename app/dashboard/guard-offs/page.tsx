@@ -388,7 +388,7 @@ export default function GuardOffsPage() {
         </div>
       </div>
 
-      <PrintAttachmentsPanel scope="guard_offs" />
+      <PrintAttachmentsPanel scope="guard_offs" guards={guards} />
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3 items-center">
