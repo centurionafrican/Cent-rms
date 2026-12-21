@@ -106,7 +106,6 @@ function ApprovalStep({ label, approved, approverName, approvedAt, isNext, signa
   approverName: string | null
   approvedAt: string | null
   isNext: boolean
-  signatureUrl?: string
   onApprove?: () => void
   onReject?: () => void
 }) {
