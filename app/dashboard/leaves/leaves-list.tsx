@@ -523,18 +523,16 @@ export function LeavesList({
 
   // Collect only the people who actually approved at least one
   // of the leave requests being printed.
+
+  // Collect only the Operations Manager, HR and CO-CEO
+  // who actually approved at least one of the printed leave requests.
+  // Roster Manager approval remains in the system but is excluded from printing.
   function getLeaveSignatories(
     requests: LeaveRequest[]
   ): PrintSignatory[] {
     const signatories = new Map<string, PrintSignatory>()
 
     const steps = [
-      {
-        field: "roster_manager_approved",
-        nameField: "roster_manager_name",
-        title: "Roster Manager",
-        step: "roster_manager",
-      },
       {
         field: "ops_manager_approved",
         nameField: "ops_manager_name",
