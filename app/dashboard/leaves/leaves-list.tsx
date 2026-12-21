@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -39,7 +40,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Plus, CalendarX, Search, Check, X, Clock, CircleCheck, CircleX, Trash2, Info, Printer } from "lucide-react"
+import { Plus, CalendarX, Search, Check, X, Clock, CircleCheck, CircleX, Trash2, Info, Printer, Pencil } from "lucide-react"
 import { toast } from "sonner"
 import { countWorkingDays } from "@/lib/working-days"
 import { openPrintReport, type PrintField } from "@/lib/print-report"
@@ -53,6 +54,7 @@ interface LeaveRequest {
   start_date: string
   end_date: string
   reason: string
+  rejection_reason: string | null
   status: string
   reviewed_by: number | null
   reviewed_at: string | null
@@ -88,67 +90,89 @@ interface Guard {
 interface LeavesListProps {
   initialLeaves: LeaveRequest[]
   guards: Guard[]
-  currentUserId: number
   currentUserRole: string
+  currentUserCanEdit: boolean
 }
 
-function ApprovalStep({ label, approved, approverName, approvedAt, isNext, onApprove, onReject }: {
+function getApprovalSignature(approverName: string | null, step: string): string | undefined {
+  const normalizedNameParts = approverName?.toLowerCase().split(/[^a-z]+/).filter(Boolean) ?? []
+  if (step === "hr" && normalizedNameParts.includes("lise")) return "/lise-signature.png"
+  if (normalizedNameParts.includes("josette")) return "/josette-signature.png"
+  return undefined
+}
+
+function ApprovalStep({ label, approved, approverName, approvedAt, isNext, signatureUrl, onApprove, onReject }: {
   label: string
   approved: boolean | null
   approverName: string | null
   approvedAt: string | null
   isNext: boolean
+  signatureUrl?: string
   onApprove?: () => void
   onReject?: () => void
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <div className="flex items-center gap-1.5">
+    <div className="flex flex-col items-start gap-1">
+      <div className="flex items-center gap-2">
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div className="flex items-center gap-1.5">
+                {approved === true ? (
+                  <CircleCheck className="h-5 w-5 text-green-600 flex-shrink-0" />
+                ) : approved === false ? (
+                  <CircleX className="h-5 w-5 text-red-600 flex-shrink-0" />
+                ) : (
+                  <Clock className="h-5 w-5 text-muted-foreground/40 flex-shrink-0" />
+                )}
+                <span className={`text-xs whitespace-nowrap ${
+                  approved === true ? "text-green-700 font-medium" :
+                  approved === false ? "text-red-700 font-medium" :
+                  "text-muted-foreground"
+                }`}>
+                  {label}
+                </span>
+              </div>
+            </TooltipTrigger>
+            <TooltipContent>
               {approved === true ? (
-                <CircleCheck className="h-5 w-5 text-green-600 flex-shrink-0" />
+                <span>Approved by {approverName || "Unknown"} on {approvedAt ? new Date(approvedAt).toLocaleString() : "N/A"}</span>
               ) : approved === false ? (
-                <CircleX className="h-5 w-5 text-red-600 flex-shrink-0" />
+                <span>Rejected by {approverName || "Unknown"}</span>
               ) : (
-                <Clock className="h-5 w-5 text-muted-foreground/40 flex-shrink-0" />
+                <span>Pending {label} approval</span>
               )}
-              <span className={`text-xs whitespace-nowrap ${
-                approved === true ? "text-green-700 font-medium" : 
-                approved === false ? "text-red-700 font-medium" : 
-                "text-muted-foreground"
-              }`}>
-                {label}
-              </span>
-            </div>
-          </TooltipTrigger>
-          <TooltipContent>
-            {approved === true ? (
-              <span>Approved by {approverName || "Unknown"} on {approvedAt ? new Date(approvedAt).toLocaleString() : "N/A"}</span>
-            ) : approved === false ? (
-              <span>Rejected by {approverName || "Unknown"}</span>
-            ) : (
-              <span>Pending {label} approval</span>
-            )}
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-      {isNext && approved === null && onApprove && (
-        <div className="flex gap-1">
-          <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-green-600 hover:text-green-700 hover:bg-green-50" onClick={onApprove}>
-            <Check className="h-3.5 w-3.5" />
-          </Button>
-          <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" onClick={onReject}>
-            <X className="h-3.5 w-3.5" />
-          </Button>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+        {isNext && approved === null && onApprove && (
+          <div className="flex gap-1">
+            <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-green-600 hover:text-green-700 hover:bg-green-50" onClick={onApprove} aria-label={`Approve ${label}`}>
+              <Check className="h-3.5 w-3.5" />
+            </Button>
+            <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" onClick={onReject} aria-label={`Reject ${label}`}>
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        )}
+      </div>
+      {approved === true && signatureUrl && (
+        <div className="h-10 w-32 overflow-hidden rounded-sm border bg-signature-paper">
+          <Image
+            src={signatureUrl}
+            alt={`${approverName || label} signature`}
+            width={960}
+            height={1280}
+            className="h-full w-full object-cover"
+            style={{ objectPosition: "center 56%" }}
+          />
         </div>
       )}
     </div>
   )
 }
 
-export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRole }: LeavesListProps) {
+export function LeavesList({ initialLeaves, guards, currentUserRole, currentUserCanEdit }: LeavesListProps) {
   const router = useRouter()
   const [leaves, setLeaves] = useState<LeaveRequest[]>(initialLeaves)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
@@ -158,6 +182,12 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [bulkDeleting, setBulkDeleting] = useState(false)
   const [visibleCount, setVisibleCount] = useState(ROWS_PER_PAGE)
+  const [editingLeave, setEditingLeave] = useState<LeaveRequest | null>(null)
+  const [editLoading, setEditLoading] = useState(false)
+  const [editFormData, setEditFormData] = useState({ leave_type: "", start_date: "", end_date: "", reason: "" })
+  const [rejectingLeave, setRejectingLeave] = useState<{ id: number; step: string } | null>(null)
+  const [rejectionReason, setRejectionReason] = useState("")
+  const [rejectLoading, setRejectLoading] = useState(false)
 
   const [formData, setFormData] = useState({
     guard_id: "",
@@ -214,12 +244,15 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
       if (res.ok) {
         setIsDialogOpen(false)
         resetForm()
-        const data = await fetch("/api/leaves").then(r => r.json())
-        setLeaves(data.leaves || [])
-        router.refresh()
+        await refreshLeaves()
+        toast.success("Leave request submitted")
+      } else {
+        const result = await res.json()
+        toast.error(result.error || "Could not submit leave request")
       }
     } catch (error) {
       console.error("Failed to create leave request:", error)
+      toast.error("Could not submit leave request")
     } finally {
       setLoading(false)
     }
@@ -229,25 +262,74 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
     setFormData({ guard_id: "", leave_type: "", start_date: "", end_date: "", reason: "" })
   }
 
-  async function handleApproval(id: number, step: string, approved: boolean) {
+  async function refreshLeaves() {
+    const data = await fetch("/api/leaves").then((response) => response.json())
+    setLeaves(data.leaves || [])
+    router.refresh()
+  }
+
+  async function handleApproval(id: number, step: string, approved: boolean, reason?: string) {
     try {
       const res = await fetch(`/api/leaves/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approval_step: step, approved }),
+        body: JSON.stringify({ approval_step: step, approved, rejection_reason: reason }),
       })
-      if (res.ok) {
-        // Refresh data
-        const data = await fetch("/api/leaves").then(r => r.json())
-        setLeaves(data.leaves || [])
-        router.refresh()
-      } else {
+      if (!res.ok) {
         const error = await res.json()
-        alert(error.error || "Failed to process approval")
+        toast.error(error.error || "Failed to process approval")
+        return false
       }
+      await refreshLeaves()
+      return true
     } catch (error) {
       console.error("Failed to process approval:", error)
+      toast.error("Failed to process approval")
+      return false
     }
+  }
+
+  function openEditDialog(leave: LeaveRequest) {
+    setEditingLeave(leave)
+    setEditFormData({
+      leave_type: leave.leave_type,
+      start_date: leave.start_date.slice(0, 10),
+      end_date: leave.end_date.slice(0, 10),
+      reason: leave.reason ?? "",
+    })
+  }
+
+  async function handleEditSave() {
+    if (!editingLeave) return
+    setEditLoading(true)
+    try {
+      const response = await fetch(`/api/leaves/${editingLeave.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editFormData),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || "Could not update leave")
+      await refreshLeaves()
+      setEditingLeave(null)
+      toast.success("Leave request updated")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update leave")
+    } finally {
+      setEditLoading(false)
+    }
+  }
+
+  async function handleRejectionSubmit() {
+    if (!rejectingLeave || !rejectionReason.trim()) return
+    setRejectLoading(true)
+    const saved = await handleApproval(rejectingLeave.id, rejectingLeave.step, false, rejectionReason.trim())
+    if (saved) {
+      setRejectingLeave(null)
+      setRejectionReason("")
+      toast.success("Leave request rejected")
+    }
+    setRejectLoading(false)
   }
 
   function getDays(start: string, end: string) {
@@ -317,13 +399,11 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
   function canApproveStep(leave: LeaveRequest, step: string): boolean {
     if (leave.status === "rejected" || leave.status === "approved") return false
     // roster_manager role = first approval
-    if (step === "roster_manager" && currentUserRole === "roster_manager" && leave.roster_manager_approved === null) return true
-    // operations_manager role = second approval (requires roster manager approval first)
-    if (step === "ops_manager" && currentUserRole === "operations_manager" && leave.roster_manager_approved === true && leave.ops_manager_approved === null) return true
-    // hr role = third approval
-    if (step === "hr" && currentUserRole === "hr" && leave.ops_manager_approved === true && leave.hr_approved === null) return true
-    // coceo role = final approval
-    if (step === "coceo" && currentUserRole === "coceo" && leave.hr_approved === true && leave.coceo_approved === null) return true
+    const isAdmin = currentUserRole === "admin"
+    if (step === "roster_manager" && (currentUserRole === "roster_manager" || isAdmin) && leave.roster_manager_approved === null) return true
+    if (step === "ops_manager" && (currentUserRole === "operations_manager" || isAdmin) && leave.roster_manager_approved === true && leave.ops_manager_approved === null) return true
+    if (step === "hr" && (currentUserRole === "hr" || isAdmin) && leave.ops_manager_approved === true && leave.hr_approved === null) return true
+    if (step === "coceo" && (currentUserRole === "coceo" || isAdmin) && leave.hr_approved === true && leave.coceo_approved === null) return true
     return false
   }
 
@@ -453,7 +533,7 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
         )}
       </div>
 
-      <PrintAttachmentsPanel scope="leaves" />
+      <PrintAttachmentsPanel scope="leaves" guards={guards} />
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
@@ -521,6 +601,18 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
                             >
                               <Printer className="h-3.5 w-3.5" />
                             </Button>
+                            {currentUserCanEdit && leave.status !== "approved" && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 shrink-0 text-muted-foreground"
+                                onClick={() => openEditDialog(leave)}
+                                aria-label={`Edit leave request for ${leave.guard_name}`}
+                                title="Edit leave request"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
                           </div>
                           <p className="text-xs text-muted-foreground">{leave.guard_phone}</p>
                         </div>
@@ -541,9 +633,10 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
                           approved={leave.roster_manager_approved}
                           approverName={leave.roster_manager_name}
                           approvedAt={leave.roster_manager_approved_at}
+                          signatureUrl={getApprovalSignature(leave.roster_manager_name, "roster_manager")}
                           isNext={canApproveStep(leave, "roster_manager")}
                           onApprove={() => handleApproval(leave.id, "roster_manager", true)}
-                          onReject={() => handleApproval(leave.id, "roster_manager", false)}
+                          onReject={() => { setRejectingLeave({ id: leave.id, step: "roster_manager" }); setRejectionReason("") }}
                         />
                       </TableCell>
                       <TableCell>
@@ -552,9 +645,10 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
                           approved={leave.ops_manager_approved}
                           approverName={leave.ops_manager_name}
                           approvedAt={leave.ops_manager_approved_at}
+                          signatureUrl={getApprovalSignature(leave.ops_manager_name, "ops_manager")}
                           isNext={canApproveStep(leave, "ops_manager")}
                           onApprove={() => handleApproval(leave.id, "ops_manager", true)}
-                          onReject={() => handleApproval(leave.id, "ops_manager", false)}
+                          onReject={() => { setRejectingLeave({ id: leave.id, step: "ops_manager" }); setRejectionReason("") }}
                         />
                       </TableCell>
                       <TableCell>
@@ -563,9 +657,10 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
                           approved={leave.hr_approved}
                           approverName={leave.hr_name}
                           approvedAt={leave.hr_approved_at}
+                          signatureUrl={getApprovalSignature(leave.hr_name, "hr")}
                           isNext={canApproveStep(leave, "hr")}
                           onApprove={() => handleApproval(leave.id, "hr", true)}
-                          onReject={() => handleApproval(leave.id, "hr", false)}
+                          onReject={() => { setRejectingLeave({ id: leave.id, step: "hr" }); setRejectionReason("") }}
                         />
                       </TableCell>
                       <TableCell>
@@ -574,15 +669,19 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
                           approved={leave.coceo_approved}
                           approverName={leave.coceo_name}
                           approvedAt={leave.coceo_approved_at}
+                          signatureUrl={getApprovalSignature(leave.coceo_name, "coceo")}
                           isNext={canApproveStep(leave, "coceo")}
                           onApprove={() => handleApproval(leave.id, "coceo", true)}
-                          onReject={() => handleApproval(leave.id, "coceo", false)}
+                          onReject={() => { setRejectingLeave({ id: leave.id, step: "coceo" }); setRejectionReason("") }}
                         />
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={overall.color}>
-                          {overall.label}
-                        </Badge>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge variant="outline" className={overall.color}>
+                            {overall.label}
+                          </Badge>
+                          {leave.rejection_reason && <p className="max-w-48 text-xs text-muted-foreground">{leave.rejection_reason}</p>}
+                        </div>
                       </TableCell>
                     </TableRow>
                   )
@@ -597,6 +696,69 @@ export function LeavesList({ initialLeaves, guards, currentUserId, currentUserRo
           onShowMore={() => setVisibleCount((count) => count + ROWS_PER_PAGE)}
         />
       </Card>
+
+      <Dialog open={Boolean(editingLeave)} onOpenChange={(open) => { if (!open) setEditingLeave(null) }}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Edit Leave Request</DialogTitle>
+            <DialogDescription>Saving changes restarts the approval workflow for this request.</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4 py-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="edit-leave-type">Leave type</Label>
+              <Select value={editFormData.leave_type} onValueChange={(value) => setEditFormData((current) => ({ ...current, leave_type: value }))}>
+                <SelectTrigger id="edit-leave-type"><SelectValue placeholder="Select leave type" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="annual">Annual Leave</SelectItem>
+                  <SelectItem value="sick">Sick Leave</SelectItem>
+                  <SelectItem value="emergency">Emergency Leave</SelectItem>
+                  <SelectItem value="maternity">Maternity Leave</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="edit-leave-start">Start date</Label>
+                <Input id="edit-leave-start" type="date" value={editFormData.start_date} onChange={(event) => setEditFormData((current) => ({ ...current, start_date: event.target.value }))} />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="edit-leave-end">End date</Label>
+                <Input id="edit-leave-end" type="date" value={editFormData.end_date} onChange={(event) => setEditFormData((current) => ({ ...current, end_date: event.target.value }))} />
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="edit-leave-reason">Reason</Label>
+              <Textarea id="edit-leave-reason" value={editFormData.reason} onChange={(event) => setEditFormData((current) => ({ ...current, reason: event.target.value }))} rows={3} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingLeave(null)}>Cancel</Button>
+            <Button onClick={handleEditSave} disabled={editLoading || !editFormData.leave_type || !editFormData.start_date || !editFormData.end_date || editFormData.end_date < editFormData.start_date}>
+              {editLoading ? "Saving..." : "Save changes"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(rejectingLeave)} onOpenChange={(open) => { if (!open) setRejectingLeave(null) }}>
+        <DialogContent className="sm:max-w-[450px]">
+          <DialogHeader>
+            <DialogTitle>Reject Leave Request</DialogTitle>
+            <DialogDescription>Enter a reason for rejection. This will be saved and visible with the request.</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2 py-2">
+            <Label htmlFor="leave-rejection-reason">Rejection reason</Label>
+            <Textarea id="leave-rejection-reason" value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)} maxLength={1000} rows={4} required />
+            <p className="text-xs text-muted-foreground">{rejectionReason.length}/1,000 characters</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectingLeave(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={handleRejectionSubmit} disabled={rejectLoading || !rejectionReason.trim()}>
+              {rejectLoading ? "Rejecting..." : "Reject request"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

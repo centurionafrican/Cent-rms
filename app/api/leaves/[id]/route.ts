@@ -1,214 +1,170 @@
 import { NextResponse } from "next/server"
-import { sql } from "@/lib/db"
 import { getSession } from "@/lib/auth"
+import { isRosterManager, sql } from "@/lib/db"
 import { notifyApprovalRequest } from "@/lib/notifications"
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const LEAVE_TYPES = new Set(["annual", "sick", "emergency", "maternity"])
+const APPROVAL_STEPS = ["roster_manager", "ops_manager", "hr", "coceo"] as const
+
+type ApprovalStep = (typeof APPROVAL_STEPS)[number]
+
+function isValidDate(value: unknown): value is string {
+  if (typeof value !== "string" || !DATE_PATTERN.test(value)) return false
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+function canEditLeave(user: NonNullable<Awaited<ReturnType<typeof getSession>>>) {
+  return user.role === "admin" || user.role === "hr" || isRosterManager(user)
+}
+
+function canApproveStep(user: NonNullable<Awaited<ReturnType<typeof getSession>>>, step: ApprovalStep) {
+  if (user.role === "admin") return true
+  if (step === "roster_manager") return isRosterManager(user)
+  if (step === "ops_manager") return user.role === "operations_manager"
+  if (step === "hr") return user.role === "hr"
+  return user.role === "coceo"
+}
+
+function isValidId(value: string) {
+  const id = Number(value)
+  return Number.isSafeInteger(id) && id > 0
+}
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await params
-    const body = await request.json()
-    const { approval_step, approved } = body
     const session = await getSession()
-    const userId = session?.id || 1
+    if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
-    // approval_step: "roster_manager" | "ops_manager" | "hr" | "coceo"
-    // approved: boolean
+    const { id } = await params
+    if (!isValidId(id)) return NextResponse.json({ error: "Invalid leave request ID" }, { status: 400 })
 
-    if (!approval_step || !["roster_manager", "ops_manager", "hr", "coceo"].includes(approval_step)) {
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Invalid request body" }, { status: 400 })
+    }
+    const step = body.approval_step as ApprovalStep
+    if (!APPROVAL_STEPS.includes(step)) {
       return NextResponse.json({ error: "Invalid approval step" }, { status: 400 })
     }
-
-    // Fetch current leave request
-    const existing = await sql`SELECT * FROM leave_requests WHERE id = ${id}`
-    if (existing.length === 0) {
-      return NextResponse.json({ error: "Leave request not found" }, { status: 404 })
+    if (typeof body.approved !== "boolean") {
+      return NextResponse.json({ error: "Approval decision is required" }, { status: 400 })
+    }
+    if (!canApproveStep(session, step)) {
+      return NextResponse.json({ error: "You cannot approve this step" }, { status: 403 })
     }
 
-    const leave = existing[0]
+    const rejectionReason = typeof body.rejection_reason === "string" ? body.rejection_reason.trim() : ""
+    if (!body.approved && !rejectionReason) {
+      return NextResponse.json({ error: "A rejection reason is required" }, { status: 400 })
+    }
+    if (rejectionReason.length > 1000) {
+      return NextResponse.json({ error: "Rejection reason must be 1,000 characters or fewer" }, { status: 400 })
+    }
 
-    // Validate the approval order
-    if (approval_step === "ops_manager" && !leave.roster_manager_approved) {
+    const [leave] = await sql`SELECT * FROM leave_requests WHERE id = ${Number(id)}`
+    if (!leave) return NextResponse.json({ error: "Leave request not found" }, { status: 404 })
+    if (leave.status === "approved" || leave.status === "rejected") {
+      return NextResponse.json({ error: "This leave request is already closed" }, { status: 409 })
+    }
+    const currentDecision = step === "roster_manager" ? leave.roster_manager_approved
+      : step === "ops_manager" ? leave.ops_manager_approved
+      : step === "hr" ? leave.hr_approved
+      : leave.coceo_approved
+    if (currentDecision !== null) {
+      return NextResponse.json({ error: "This approval step has already been completed" }, { status: 409 })
+    }
+    if (step === "ops_manager" && leave.roster_manager_approved !== true) {
       return NextResponse.json({ error: "Roster Manager must approve first" }, { status: 400 })
     }
-    if (approval_step === "hr" && !leave.ops_manager_approved) {
+    if (step === "hr" && leave.ops_manager_approved !== true) {
       return NextResponse.json({ error: "Operations Manager must approve first" }, { status: 400 })
     }
-    if (approval_step === "coceo" && !leave.hr_approved) {
+    if (step === "coceo" && leave.hr_approved !== true) {
       return NextResponse.json({ error: "HR must approve first" }, { status: 400 })
     }
 
-    // If rejecting at any step, mark the whole leave as rejected
-    if (!approved) {
-      if (approval_step === "roster_manager") {
+    if (!body.approved) {
+      if (step === "roster_manager") {
         await sql`
-          UPDATE leave_requests SET
-            status = 'rejected',
-            roster_manager_approved = false,
-            roster_manager_id = ${userId},
-            roster_manager_approved_at = NOW()
-          WHERE id = ${id}
+          UPDATE leave_requests SET status = 'rejected', rejection_reason = ${rejectionReason},
+            roster_manager_approved = false, roster_manager_id = ${session.id}, roster_manager_approved_at = NOW()
+          WHERE id = ${Number(id)}
         `
-      } else if (approval_step === "ops_manager") {
+      } else if (step === "ops_manager") {
         await sql`
-          UPDATE leave_requests SET
-            status = 'rejected',
-            ops_manager_approved = false,
-            ops_manager_approved_by = ${userId},
-            ops_manager_approved_at = NOW()
-          WHERE id = ${id}
+          UPDATE leave_requests SET status = 'rejected', rejection_reason = ${rejectionReason},
+            ops_manager_approved = false, ops_manager_approved_by = ${session.id}, ops_manager_approved_at = NOW()
+          WHERE id = ${Number(id)}
         `
-      } else if (approval_step === "hr") {
+      } else if (step === "hr") {
         await sql`
-          UPDATE leave_requests SET
-            status = 'rejected',
-            hr_approved = false,
-            hr_approved_by = ${userId},
-            hr_approved_at = NOW()
-          WHERE id = ${id}
+          UPDATE leave_requests SET status = 'rejected', rejection_reason = ${rejectionReason},
+            hr_approved = false, hr_approved_by = ${session.id}, hr_approved_at = NOW()
+          WHERE id = ${Number(id)}
         `
-      } else if (approval_step === "coceo") {
+      } else {
         await sql`
-          UPDATE leave_requests SET
-            status = 'rejected',
-            coceo_approved = false,
-            coceo_approved_by = ${userId},
-            coceo_approved_at = NOW()
-          WHERE id = ${id}
+          UPDATE leave_requests SET status = 'rejected', rejection_reason = ${rejectionReason},
+            coceo_approved = false, coceo_approved_by = ${session.id}, coceo_approved_at = NOW()
+          WHERE id = ${Number(id)}
         `
       }
-      return NextResponse.json({ success: true, status: "rejected" })
+      const [updated] = await sql`SELECT * FROM leave_requests WHERE id = ${Number(id)}`
+      return NextResponse.json({ leave: updated })
     }
 
-    // Handle each approval step
-    if (approval_step === "roster_manager") {
+    if (step === "roster_manager") {
       await sql`
-        UPDATE leave_requests SET
-          roster_manager_approved = true,
-          roster_manager_id = ${userId},
+        UPDATE leave_requests SET roster_manager_approved = true, roster_manager_id = ${session.id},
           roster_manager_approved_at = NOW()
-        WHERE id = ${id}
+        WHERE id = ${Number(id)}
       `
-      // Notify Operations Manager for next approval
-      const guardInfo = await sql`
-        SELECT g.first_name || ' ' || g.last_name as name, lr.leave_type, lr.start_date, lr.end_date
-        FROM leave_requests lr
-        JOIN guards g ON g.id = lr.guard_id
-        WHERE lr.id = ${id}
-      `
-      if (guardInfo.length > 0) {
-        const g = guardInfo[0]
-        await notifyApprovalRequest(
-          "leave",
-          parseInt(id),
-          "operations_manager",
-          g.name,
-          `${g.leave_type} leave from ${new Date(g.start_date).toLocaleDateString()} to ${new Date(g.end_date).toLocaleDateString()}`
-        )
-      }
-    } else if (approval_step === "ops_manager") {
+    } else if (step === "ops_manager") {
       await sql`
-        UPDATE leave_requests SET
-          ops_manager_approved = true,
-          ops_manager_approved_by = ${userId},
+        UPDATE leave_requests SET ops_manager_approved = true, ops_manager_approved_by = ${session.id},
           ops_manager_approved_at = NOW()
-        WHERE id = ${id}
+        WHERE id = ${Number(id)}
       `
-      // Notify HR for next approval
-      const guardInfo = await sql`
-        SELECT g.first_name || ' ' || g.last_name as name, lr.leave_type, lr.start_date, lr.end_date
-        FROM leave_requests lr
-        JOIN guards g ON g.id = lr.guard_id
-        WHERE lr.id = ${id}
-      `
-      if (guardInfo.length > 0) {
-        const g = guardInfo[0]
-        await notifyApprovalRequest(
-          "leave",
-          parseInt(id),
-          "hr",
-          g.name,
-          `${g.leave_type} leave from ${new Date(g.start_date).toLocaleDateString()} to ${new Date(g.end_date).toLocaleDateString()}`
-        )
-      }
-    } else if (approval_step === "hr") {
+    } else if (step === "hr") {
       await sql`
-        UPDATE leave_requests SET
-          hr_approved = true,
-          hr_approved_by = ${userId},
-          hr_approved_at = NOW()
-        WHERE id = ${id}
+        UPDATE leave_requests SET hr_approved = true, hr_approved_by = ${session.id}, hr_approved_at = NOW()
+        WHERE id = ${Number(id)}
       `
-      // Notify Co-CEO for final approval
-      const guardInfo = await sql`
-        SELECT g.first_name || ' ' || g.last_name as name, lr.leave_type, lr.start_date, lr.end_date
-        FROM leave_requests lr
-        JOIN guards g ON g.id = lr.guard_id
-        WHERE lr.id = ${id}
-      `
-      if (guardInfo.length > 0) {
-        const g = guardInfo[0]
-        await notifyApprovalRequest(
-          "leave",
-          parseInt(id),
-          "coceo",
-          g.name,
-          `${g.leave_type} leave from ${new Date(g.start_date).toLocaleDateString()} to ${new Date(g.end_date).toLocaleDateString()}`
-        )
-      }
-    } else if (approval_step === "coceo") {
-      // Final approval - mark leave as approved
+    } else {
       await sql`
-        UPDATE leave_requests SET
-          coceo_approved = true,
-          coceo_approved_by = ${userId},
-          coceo_approved_at = NOW(),
-          status = 'approved',
-          reviewed_by = ${userId},
-          reviewed_at = NOW()
-        WHERE id = ${id}
+        UPDATE leave_requests SET coceo_approved = true, coceo_approved_by = ${session.id},
+          coceo_approved_at = NOW(), status = 'approved', reviewed_by = ${session.id}, reviewed_at = NOW()
+        WHERE id = ${Number(id)}
       `
     }
 
-    const updated = await sql`SELECT * FROM leave_requests WHERE id = ${id}`
-    return NextResponse.json({ leave: updated[0] })
-  } catch (error) {
-    console.error("Error updating leave request:", error)
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
-  }
-}
-
-// PUT - update leave request dates/reason (only if not approved)
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await params
-    const body = await request.json()
-    const { start_date, end_date, reason } = body
-
-    // Check if leave exists and is not already approved
-    const existing = await sql`SELECT * FROM leave_requests WHERE id = ${id}`
-    if (existing.length === 0) {
-      return NextResponse.json({ error: "Leave request not found" }, { status: 404 })
+    if (step !== "coceo") {
+      const nextRole = step === "roster_manager" ? "operations_manager" : step === "ops_manager" ? "hr" : "coceo"
+      const [guardInfo] = await sql`
+        SELECT g.first_name || ' ' || g.last_name AS name, lr.leave_type, lr.start_date, lr.end_date
+        FROM leave_requests lr JOIN guards g ON g.id = lr.guard_id WHERE lr.id = ${Number(id)}
+      `
+      if (guardInfo) {
+        try {
+          await notifyApprovalRequest(
+            "leave",
+            Number(id),
+            nextRole,
+            guardInfo.name,
+            `${guardInfo.leave_type} leave from ${new Date(guardInfo.start_date).toLocaleDateString()} to ${new Date(guardInfo.end_date).toLocaleDateString()}`
+          )
+        } catch (notifyError) {
+          console.error("[leaves] Approval notification failed:", notifyError)
+        }
+      }
     }
 
-    if (existing[0].status === "approved") {
-      return NextResponse.json({ error: "Cannot edit an approved leave request" }, { status: 400 })
-    }
-
-    const [updated] = await sql`
-      UPDATE leave_requests SET
-        start_date = COALESCE(${start_date}::date, start_date),
-        end_date = COALESCE(${end_date}::date, end_date),
-        reason = COALESCE(${reason}, reason)
-      WHERE id = ${id}
-      RETURNING *
-    `
-
+    const [updated] = await sql`SELECT * FROM leave_requests WHERE id = ${Number(id)}`
     return NextResponse.json({ leave: updated })
   } catch (error) {
     console.error("Error updating leave request:", error)
@@ -216,21 +172,72 @@ export async function PUT(
   }
 }
 
-// DELETE - delete a leave request
-export async function DELETE(
+export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await params
+    const session = await getSession()
+    if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    if (!canEditLeave(session)) return NextResponse.json({ error: "You cannot edit leave requests" }, { status: 403 })
 
-    const existing = await sql`SELECT * FROM leave_requests WHERE id = ${id}`
-    if (existing.length === 0) {
-      return NextResponse.json({ error: "Leave request not found" }, { status: 404 })
+    const { id } = await params
+    if (!isValidId(id)) return NextResponse.json({ error: "Invalid leave request ID" }, { status: 400 })
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Invalid request body" }, { status: 400 })
+    }
+    const { leave_type, start_date, end_date } = body
+    const reason = typeof body.reason === "string" ? body.reason.trim() : ""
+
+    if (!LEAVE_TYPES.has(leave_type)) return NextResponse.json({ error: "Invalid leave type" }, { status: 400 })
+    if (!isValidDate(start_date) || !isValidDate(end_date) || end_date < start_date) {
+      return NextResponse.json({ error: "Enter a valid date range" }, { status: 400 })
+    }
+    if (reason.length > 2000) return NextResponse.json({ error: "Reason must be 2,000 characters or fewer" }, { status: 400 })
+
+    const [existing] = await sql`SELECT id, status FROM leave_requests WHERE id = ${Number(id)}`
+    if (!existing) return NextResponse.json({ error: "Leave request not found" }, { status: 404 })
+    if (existing.status === "approved") {
+      return NextResponse.json({ error: "Cannot edit an approved leave request" }, { status: 400 })
     }
 
-    await sql`DELETE FROM leave_requests WHERE id = ${id}`
+    const [updated] = await sql`
+      UPDATE leave_requests SET
+        leave_type = ${leave_type}, start_date = ${start_date}::date, end_date = ${end_date}::date,
+        reason = ${reason || null}, status = 'pending', rejection_reason = NULL,
+        roster_manager_approved = NULL, roster_manager_id = NULL, roster_manager_approved_at = NULL,
+        ops_manager_approved = NULL, ops_manager_approved_by = NULL, ops_manager_approved_at = NULL,
+        hr_approved = NULL, hr_approved_by = NULL, hr_approved_at = NULL,
+        coceo_approved = NULL, coceo_approved_by = NULL, coceo_approved_at = NULL,
+        reviewed_by = NULL, reviewed_at = NULL
+      WHERE id = ${Number(id)}
+      RETURNING *
+    `
+    return NextResponse.json({ leave: updated })
+  } catch (error) {
+    console.error("Error editing leave request:", error)
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+  }
+}
 
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await getSession()
+    if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    if (session.role !== "admin" && !isRosterManager(session)) {
+      return NextResponse.json({ error: "You cannot delete leave requests" }, { status: 403 })
+    }
+
+    const { id } = await params
+    if (!isValidId(id)) return NextResponse.json({ error: "Invalid leave request ID" }, { status: 400 })
+    const [existing] = await sql`SELECT id FROM leave_requests WHERE id = ${Number(id)}`
+    if (!existing) return NextResponse.json({ error: "Leave request not found" }, { status: 404 })
+
+    await sql`DELETE FROM leave_requests WHERE id = ${Number(id)}`
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error("Error deleting leave request:", error)

@@ -5,6 +5,7 @@
 
 :root {
   --background: oklch(0.98 0.003 240);
+  --signature-paper: oklch(1 0 0);
   --foreground: oklch(0.15 0.04 240);
   --card: oklch(0.995 0.002 240);
   --card-foreground: oklch(0.15 0.04 240);
@@ -41,6 +42,7 @@
 
 .dark {
   --background: oklch(0.145 0 0);
+  --signature-paper: oklch(1 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.145 0 0);
   --card-foreground: oklch(0.985 0 0);
@@ -78,6 +80,7 @@
   --font-sans: 'Geist', 'Geist Fallback';
   --font-mono: 'Geist Mono', 'Geist Mono Fallback';
   --color-background: var(--background);
+  --color-signature-paper: var(--signature-paper);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
