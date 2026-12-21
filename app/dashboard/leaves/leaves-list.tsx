@@ -590,7 +590,7 @@ export function LeavesList({
       return
     }
 
-    const totalWorkingDays = requests.reduce(
+    const totalApprovedDays = requests.reduce(
       (sum, leave) =>
         sum + getDays(leave.start_date, leave.end_date),
       0
@@ -608,7 +608,7 @@ export function LeavesList({
         "Leave Type",
         "Start Date",
         "End Date",
-        "Working Days",
+        "Approved Days",
         "Approved By",
         "Approved On",
       ],
@@ -635,7 +635,7 @@ export function LeavesList({
           value: String(requests.length),
         },
         {
-          label: "Working days",
+          label: "Total Approved Days",
           value: String(totalWorkingDays),
         },
       ],
