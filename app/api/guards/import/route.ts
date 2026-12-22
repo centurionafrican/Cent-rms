@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     if (!file) return NextResponse.json({ error: "No file provided" }, { status: 400 })
 
     const fileName = file.name.toLowerCase()
-    let rows: Record<string, string>[] = []
+    const rows: Record<string, string>[] = []
 
     if (fileName.endsWith(".xlsx") || fileName.endsWith(".xls")) {
       // Parse Excel file
