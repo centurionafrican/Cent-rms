@@ -26,11 +26,13 @@ export async function POST(request: Request) {
       `
       if (existing.length > 0) continue
 
-      await sql`
+      const inserted = await sql`
         INSERT INTO assignments (guard_id, site_id, shift_id, date, status)
         VALUES (${guard_id}, ${site_id}, ${shift_id}, ${dateStr}, 'scheduled')
+        ON CONFLICT (guard_id, date) DO NOTHING
+        RETURNING id
       `
-      assigned++
+      if (inserted.length > 0) assigned++
     }
 
     return NextResponse.json({

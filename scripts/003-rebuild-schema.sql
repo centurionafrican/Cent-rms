@@ -116,6 +116,7 @@ CREATE TABLE sessions (
 -- Create indexes
 CREATE INDEX idx_assignments_date ON assignments(date);
 CREATE INDEX idx_assignments_guard ON assignments(guard_id);
+CREATE UNIQUE INDEX idx_assignments_unique_guard_date ON assignments(guard_id, date);
 CREATE INDEX idx_assignments_site ON assignments(site_id);
 CREATE INDEX idx_attendance_date ON attendance(date);
 CREATE INDEX idx_attendance_guard ON attendance(guard_id);

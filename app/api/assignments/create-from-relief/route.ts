@@ -11,8 +11,7 @@ export async function POST(request: Request) {
         a.id,
         a.site_id,
         a.shift_id,
-        a.date_from,
-        a.date_to,
+        a.date,
         a.guard_id,
         a.status,
         g.first_name,
@@ -44,21 +43,27 @@ export async function POST(request: Request) {
         guard_id,
         site_id,
         shift_id,
-        date_from,
-        date_to,
+        date,
         status,
         notes
       ) VALUES (
         ${relieverId},
         ${assignment.site_id},
         ${assignment.shift_id},
-        ${assignment.date_from},
-        ${assignment.date_to},
-        'auto_assigned',
+        ${assignment.date},
+        'scheduled',
         ${notes}
       )
+      ON CONFLICT (guard_id, date) DO NOTHING
       RETURNING *
     `
+
+    if (newAssignment.length === 0) {
+      return NextResponse.json(
+        { error: "This reliever already has an assignment on this date." },
+        { status: 409 }
+      )
+    }
 
     return NextResponse.json({
       success: true,

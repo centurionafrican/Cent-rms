@@ -72,22 +72,31 @@ export async function POST(request: Request) {
     let skipped = 0
 
     for (const date of dates) {
-      for (const guardId of selectedGuardIds) {
-        // Check if assignment already exists
+      for (const guardId of new Set(selectedGuardIds)) {
         const existing = await sql`
-          SELECT id FROM assignments
-          WHERE guard_id = ${guardId} AND site_id = ${siteId} AND shift_id = ${shiftId} AND date = ${date}
+          SELECT id
+          FROM assignments
+          WHERE guard_id = ${guardId} AND date::date = ${date}::date
+          LIMIT 1
         `
-        if ((existing as unknown as unknown[]).length > 0) {
+
+        if (existing.length > 0) {
           skipped++
           continue
         }
 
-        await sql`
+        const inserted = await sql`
           INSERT INTO assignments (guard_id, site_id, shift_id, date, status, position)
           VALUES (${guardId}, ${siteId}, ${shiftId}, ${date}, 'scheduled', ${position || null})
+          ON CONFLICT (guard_id, date) DO NOTHING
+          RETURNING id
         `
-        created++
+
+        if (inserted.length === 0) {
+          skipped++
+        } else {
+          created++
+        }
       }
     }
 
@@ -97,7 +106,7 @@ export async function POST(request: Request) {
       skipped,
       guards: selectedGuardIds.length,
       days: dates.length,
-      message: `Created ${created} assignments for ${selectedGuardIds.length} guards over ${dates.length} days. ${skipped} duplicates skipped.`,
+      message: `Created ${created} assignments. Skipped ${skipped} because those guards already have an assignment on that date.`,
     })
   } catch (error) {
     console.error("Error bulk assigning:", error)

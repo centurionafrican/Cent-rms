@@ -74,11 +74,13 @@ export async function POST(request: Request) {
         // Swap shifts: day becomes night, night becomes day
         const newShiftId = assignment.shift_id === dayShift.id ? nightShift.id : dayShift.id
 
-        await sql`
+        const inserted = await sql`
           INSERT INTO assignments (guard_id, site_id, shift_id, date, status)
           VALUES (${assignment.guard_id}, ${assignment.site_id}, ${newShiftId}, ${date}, 'scheduled')
+          ON CONFLICT (guard_id, date) DO NOTHING
+          RETURNING id
         `
-        rotatedCount++
+        if (inserted.length > 0) rotatedCount++
       }
     }
 
