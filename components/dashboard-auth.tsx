@@ -5,22 +5,18 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 
 export function DashboardAuth({ children }: { children: React.ReactNode }) {
-  const [isAuthenticated] = useState(() => {
-    if (typeof window === "undefined") return false
-    return !!sessionStorage.getItem("auth_token")
-  })
-
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
   const router = useRouter()
 
-useEffect(() => {
-  const token = sessionStorage.getItem("auth_token")
+  useEffect(() => {
+    const token = sessionStorage.getItem("auth_token")
 
-  if (!token) {
-    router.replace("/login")
-  } else {
-    setIsAuthenticated(true)
-  }
-}, [router])
+    if (!token) {
+      router.replace("/login")
+    } else {
+      setIsAuthenticated(true)
+    }
+  }, [router])
 
   if (!isAuthenticated) {
     return (
