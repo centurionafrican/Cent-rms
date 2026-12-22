@@ -69,6 +69,15 @@ interface ReportsDashboardProps {
   data: ReportData
 }
 
+interface SiteGuard {
+  guard_name: string
+  id_number: string | null
+  phone: string | null
+  email: string | null
+  status: string
+  date_from: string | null
+}
+
 const COLORS = ["#1e40af", "#2563eb", "#3b82f6", "#60a5fa", "#93c5fd", "#10b981", "#f59e0b", "#ef4444"]
 const DATE_FILTERED_REPORTS = new Set(["assignments", "attendance", "incidents", "leaves", "provinces"])
 
