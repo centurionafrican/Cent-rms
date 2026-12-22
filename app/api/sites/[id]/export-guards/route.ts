@@ -1,18 +1,36 @@
+
 import { NextRequest, NextResponse } from "next/server"
 import { sql } from "@vercel/postgres"
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+interface GuardAssignment {
+  id: number
+  first_name: string
+  last_name: string
+  phone: string | null
+  email: string | null
+  shift_name: string
+  date_from: string | Date
+  date_to: string | Date
+  status: string | null
+  days_assigned: number | string | null
+  site_name: string
+  client_name: string | null
+}
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
   try {
     const { id } = await params
     const siteId = Number(id)
 
-    if (!siteId) {
+    if (!Number.isInteger(siteId) || siteId <= 0) {
       return NextResponse.json({ error: "Site ID required" }, { status: 400 })
     }
 
-    // Fetch site details and all guards assigned to it
     const guardsResult = await sql`
-      SELECT 
+      SELECT
         a.id,
         g.first_name,
         g.last_name,
@@ -30,14 +48,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       JOIN shifts s ON a.shift_id = s.id
       JOIN sites site ON a.site_id = site.id
       LEFT JOIN clients c ON site.client_id = c.id
-      WHERE a.site_id = $1
+      WHERE a.site_id = ${siteId}
       ORDER BY a.date_from DESC
-    ` as any
+    `
 
-    const guards = guardsResult.rows
+    const guards = guardsResult.rows as GuardAssignment[]
 
-    // Generate Excel file using a simple library approach
-    // We'll create a CSV that Excel can read, then convert to XLSX format
     const headers = [
       "Guard Name",
       "Phone",
@@ -49,8 +65,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       "Status",
     ]
 
-    // Create CSV content
-    const rows = guards.map((g: any) => [
+    const rows = guards.map((g) => [
       `${g.first_name} ${g.last_name}`,
       g.phone || "",
       g.email || "",
@@ -61,8 +76,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       g.status || "",
     ])
 
-    // For now, we'll create a more sophisticated Excel export using a simple approach
-    // Create XML for Excel format
     const xmlHeader = `<?xml version="1.0" encoding="UTF-8"?>
 <?mso-application progid="Excel.Sheet"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
@@ -117,7 +130,6 @@ ${row
 
     const xmlContent = xmlHeader + headerRow + "\n" + dataRows + "\n" + xmlFooter
 
-    // Return as Excel file
     return new NextResponse(xmlContent, {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
