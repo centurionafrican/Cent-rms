@@ -25,6 +25,77 @@ interface ReportAnalyticsProps {
   dateFrom: string
   dateTo: string
 }
+type AnalyticsCount = number | string
+
+interface AttendanceStatus {
+  status: string
+  count: AnalyticsCount
+}
+
+interface AttendanceTrend {
+  date: string
+  present: AnalyticsCount
+  absent: AnalyticsCount
+}
+
+interface GuardAnalyticsData {
+  status: AttendanceStatus[]
+  trend: AttendanceTrend[]
+  summary: {
+    present: AnalyticsCount
+    absent: AnalyticsCount
+  }
+}
+
+interface SiteAnalyticsSite {
+  id: number
+  name: string
+  province: string
+  guards_needed: number | null
+  assigned_guards: AnalyticsCount
+  upcoming_assignments: AnalyticsCount
+  open_incidents: AnalyticsCount
+  avg_hours_worked: number | string | null
+}
+
+interface SiteAnalyticsData {
+  sites: SiteAnalyticsSite[]
+  summary: {
+    active_sites: AnalyticsCount
+    guards_needed: AnalyticsCount
+    active_guards: AnalyticsCount
+    assigned_guards: AnalyticsCount
+    open_incidents: AnalyticsCount
+  }
+}
+
+interface IncidentAnalyticsData {
+  severity: Array<{
+    severity: string
+    count: AnalyticsCount
+  }>
+  status: Array<{
+    status: string
+    count: AnalyticsCount
+  }>
+  trend: Array<{
+    month: string
+    count: AnalyticsCount
+  }>
+}
+
+interface LeaveAnalyticsData {
+  status: AttendanceStatus[]
+  summary: {
+    approved: AnalyticsCount
+    pending: AnalyticsCount
+    rejected: AnalyticsCount
+  }
+  byType: Array<{
+    leave_type: string
+    count: AnalyticsCount
+  }>
+}
 
 const COLORS = ["#1e40af", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4"]
 
