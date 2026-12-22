@@ -275,11 +275,13 @@ const { data, error, isLoading } = useSWR<SiteAnalyticsData>(
                   {Number(summary.assigned_guards) > 0 && <Bar dataKey="assigned_guards" fill="#10b981" name="Guards Assigned" />}
                 </BarChart>
               </ResponsiveContainer>
-            </div>
-          ) : (
-            <div className="flex h-32 items-center justify-center text-center text-muted-foreground">No staffing requirements or assignments are recorded for these sites.</div>
-          )}
-        </CardContent>
+    </div>
+  ) : (
+    <div className="flex h-32 items-center justify-center text-center text-muted-foreground">
+      No staffing requirements or assignments are recorded for these sites.
+    </div>
+  )}
+</CardContent>
       </Card>
 
       <Card>
