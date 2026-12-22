@@ -71,6 +71,13 @@ interface LeaveBalance {
   remaining: number
 }
 
+interface GuardOff {
+  id: number
+  date: string
+  reason: string
+  notes: string | null
+}
+
 const statusLabels: Record<string, { label: string; color: string }> = {
   recruitment: { label: "Recruitment", color: "bg-blue-100 text-blue-700" },
   training: { label: "Training", color: "bg-indigo-100 text-indigo-700" },
