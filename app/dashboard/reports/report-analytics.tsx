@@ -213,8 +213,9 @@ export function GuardAnalytics({ dateFrom, dateTo }: ReportAnalyticsProps) {
 }
 
 export function SiteAnalytics({ dateFrom, dateTo }: ReportAnalyticsProps) {
-  const [selectedSite, setSelectedSite] = useState<any>(null)
-  const { data, error, isLoading } = useSWR(
+const [selectedSite, setSelectedSite] = useState<SiteAnalyticsSite | null>(null)
+
+const { data, error, isLoading } = useSWR<SiteAnalyticsData>(
     `/api/reports/analytics?type=site_analytics&from=${dateFrom}&to=${dateTo}`,
     analyticsFetcher,
   )
