@@ -262,7 +262,7 @@ const { data, error, isLoading } = useSWR<SiteAnalyticsData>(
           </CardDescription>
         </CardHeader>
         <CardContent>
-          data.sites.some((site) => site.guards_needed !== null || Number(site.assigned_guards) > 0) ? (
+          {data.sites.some((site) => site.guards_needed !== null || Number(site.assigned_guards) > 0) ? (
             <div className="h-[300px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.sites}>
