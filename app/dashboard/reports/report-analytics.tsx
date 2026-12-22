@@ -110,7 +110,7 @@ function AnalyticsError({ message }: { message: string }) {
 }
 
 export function GuardAnalytics({ dateFrom, dateTo }: ReportAnalyticsProps) {
-  const { data, error, isLoading } = useSWR(
+  const { data, error, isLoading } = useSWR<GuardAnalyticsData>(
     `/api/reports/analytics?type=guard_analytics&from=${dateFrom}&to=${dateTo}`,
     analyticsFetcher,
   )
