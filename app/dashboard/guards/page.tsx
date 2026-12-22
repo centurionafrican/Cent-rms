@@ -511,8 +511,8 @@ export default function GuardsPage() {
           <Select value={formData.education_level} onValueChange={(v) => setFormData({ ...formData, education_level: v })}>
             <SelectTrigger><SelectValue placeholder="Select level" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="Master's Degree">Master's Degree</SelectItem>
-              <SelectItem value="Bachelor's Degree">Bachelor's Degree</SelectItem>
+<SelectItem value="Master's Degree">Master&apos;s Degree</SelectItem>
+<SelectItem value="Bachelor's Degree">Bachelor&apos;s Degree</SelectItem>
               <SelectItem value="Advanced Level (A Level)">Advanced Level (A Level)</SelectItem>
               <SelectItem value="Ordinary Level (O Level)">Ordinary Level (O Level)</SelectItem>
               <SelectItem value="Primary Education">Primary Education</SelectItem>
