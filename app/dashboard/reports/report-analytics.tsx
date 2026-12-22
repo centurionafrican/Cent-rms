@@ -291,7 +291,7 @@ const { data, error, isLoading } = useSWR<SiteAnalyticsData>(
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-2">
-            data.sites.map((site) => (
+            {data.sites.map((site) => (
               <button
                 key={site.id}
                 type="button"
