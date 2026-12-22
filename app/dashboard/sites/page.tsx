@@ -618,7 +618,9 @@ export default function SitesPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-            <AlertDialogDescription>This will permanently delete "{selectedSite?.name}".</AlertDialogDescription>
+           <AlertDialogDescription>
+  This will permanently delete &quot;{selectedSite?.name}&quot;.
+</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
