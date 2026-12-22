@@ -160,8 +160,13 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState("")
   const [dateFilter, setDateFilter] = useState("")
-  const [filterFromDate, setFilterFromDate] = useState(formatDateKey(new Date()))
-  const [filterToDate, setFilterToDate] = useState(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0])
+const [filterFromDate, setFilterFromDate] = useState(() => formatDateKey(new Date()))
+
+const [filterToDate, setFilterToDate] = useState(() => {
+  const date = new Date()
+  date.setDate(date.getDate() + 30)
+  return formatDateKey(date)
+})
   const [relieverId, setRelieverId] = useState("")
   const [bulkRelievingSiteId, setBulkRelievingSiteId] = useState("")
   const [bulkRelievingCount, setBulkRelievingCount] = useState("1")
