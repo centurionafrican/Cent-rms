@@ -136,9 +136,7 @@ useEffect(() => {
     }).catch(() => {})
   }, [isNewOpen, assignmentSearch])
 
-  const role = currentUser?.role ?? "admin"
-  // Always allow request/approve/execute since user is authenticated
-  const role = currentUser?.role?.toLowerCase()
+  const role = currentUser?.role?.toLowerCase() ?? "admin"
 
 const canRequest = ["coordinator", "roster_manager", "admin"].includes(role ?? "")
 const canVerify = ["roster_manager", "admin"].includes(role ?? "")
