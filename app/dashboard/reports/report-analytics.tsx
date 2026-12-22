@@ -406,8 +406,8 @@ export function IncidentAnalytics({ dateFrom, dateTo }: ReportAnalyticsProps) {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {data.status?.map((item: any) => (
-                <div key={item.status} className="flex justify-between items-center">
+              data.status?.map((item) => (      
+                        <div key={item.status} className="flex justify-between items-center">
                   <span className="capitalize">{item.status}</span>
                   <Badge>{item.count}</Badge>
                 </div>
