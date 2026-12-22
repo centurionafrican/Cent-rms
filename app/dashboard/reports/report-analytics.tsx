@@ -389,7 +389,7 @@ export function IncidentAnalytics({ dateFrom, dateTo }: ReportAnalyticsProps) {
                     fill="#8884d8"
                     dataKey="count"
                   >
-                    {data.severity.map((_: any, index: number) => (
+                    data.severity.map((_, index) => (
                       <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                     ))}
                   </Pie>
