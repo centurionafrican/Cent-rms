@@ -1442,8 +1442,8 @@ const [filterToDate, setFilterToDate] = useState(() => {
                             <SelectTrigger className="h-9"><SelectValue placeholder="All levels" /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="all">All levels</SelectItem>
-                              <SelectItem value="Master's Degree">Master's Degree</SelectItem>
-                              <SelectItem value="Bachelor's Degree">Bachelor's Degree</SelectItem>
+                              <SelectItem value="Master's Degree">Master&apos;s Degree</SelectItem>
+                              <SelectItem value="Bachelor's Degree">Bachelor&apos;s Degree</SelectItem>
                               <SelectItem value="Advanced Level (A Level)">Advanced Level (A Level)</SelectItem>
                               <SelectItem value="Ordinary Level (O Level)">Ordinary Level (O Level)</SelectItem>
                               <SelectItem value="Primary Education">Primary Education</SelectItem>
