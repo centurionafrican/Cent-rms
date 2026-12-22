@@ -112,8 +112,16 @@ export async function POST(request: Request) {
         ${position || null},
         'scheduled'
       )
+      ON CONFLICT (guard_id, date) DO NOTHING
       RETURNING *
     `
+
+    if (result.length === 0) {
+      return NextResponse.json(
+        { error: "This guard already has an assignment on this date." },
+        { status: 409 }
+      )
+    }
 
     const reqUrl = new URL(request.url)
     const baseUrl =

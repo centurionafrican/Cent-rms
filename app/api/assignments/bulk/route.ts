@@ -85,11 +85,18 @@ export async function POST(request: Request) {
           continue
         }
 
-        await sql`
+        const inserted = await sql`
           INSERT INTO assignments (guard_id, site_id, shift_id, date, status, position)
           VALUES (${guardId}, ${siteId}, ${shiftId}, ${date}, 'scheduled', ${position || null})
+          ON CONFLICT (guard_id, date) DO NOTHING
+          RETURNING id
         `
-        created++
+
+        if (inserted.length === 0) {
+          skipped++
+        } else {
+          created++
+        }
       }
     }
 
