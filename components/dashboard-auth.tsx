@@ -8,15 +8,20 @@ export function DashboardAuth({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const router = useRouter()
 
-  useEffect(() => {
-    const token = sessionStorage.getItem("auth_token")
+useEffect(() => {
+  const token = sessionStorage.getItem("auth_token")
 
-    if (!token) {
-      router.replace("/login")
-    } else {
-      setIsAuthenticated(true)
-    }
-  }, [router])
+  if (!token) {
+    router.replace("/login")
+    return
+  }
+
+  const frameId = requestAnimationFrame(() => {
+    setIsAuthenticated(true)
+  })
+
+  return () => cancelAnimationFrame(frameId)
+}, [router])
 
   if (!isAuthenticated) {
     return (
