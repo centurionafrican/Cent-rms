@@ -536,7 +536,7 @@ export default function GuardPortalPage() {
                           </TableCell>
                         </TableRow>
                       ) : (
-                        guardOffs.map((off: any, idx: number) => {
+                        guardOffs.map((off: GuardOff, idx: number) => {
                           const d = new Date(off.date)
                           const isWeekend = d.getDay() === 0 || d.getDay() === 6
                           const isPast = d < new Date()
