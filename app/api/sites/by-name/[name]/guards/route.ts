@@ -1,6 +1,23 @@
+
 import { getReportAccessResponse } from "@/lib/auth"
 import { sql } from "@/lib/db"
 import { NextResponse } from "next/server"
+
+interface SiteRow {
+  id: number
+}
+
+interface SiteGuardRow {
+  id: number
+  first_name: string
+  last_name: string
+  id_number: string | null
+  phone: string | null
+  email: string | null
+  status: string | null
+  date_from: string | Date
+  date_to: string | Date
+}
 
 export async function GET(
   request: Request,
@@ -13,9 +30,12 @@ export async function GET(
     const { name } = await params
     const decodedName = decodeURIComponent(name)
     const requestedSiteId = Number(decodedName)
-    const site = (Number.isSafeInteger(requestedSiteId) && requestedSiteId > 0
-      ? await sql`SELECT id FROM sites WHERE id = ${requestedSiteId}`
-      : await sql`SELECT id FROM sites WHERE name = ${decodedName} ORDER BY id LIMIT 1`) as Array<{ id: number }>
+
+    const site = (
+      Number.isSafeInteger(requestedSiteId) && requestedSiteId > 0
+        ? await sql`SELECT id FROM sites WHERE id = ${requestedSiteId}`
+        : await sql`SELECT id FROM sites WHERE name = ${decodedName} ORDER BY id LIMIT 1`
+    ) as SiteRow[]
 
     if (site.length === 0) {
       return NextResponse.json({ error: "Site not found" }, { status: 404 })
@@ -38,9 +58,10 @@ export async function GET(
       FROM guards g
       INNER JOIN assignments a ON g.id = a.guard_id
       WHERE a.site_id = ${resolvedSiteId}
-      ORDER BY g.first_name, g.last_name` as Array<Record<string, any>>
+      ORDER BY g.first_name, g.last_name
+    ` as SiteGuardRow[]
 
-    const formattedGuards = guards.map((row: any) => ({
+    const formattedGuards = guards.map((row) => ({
       id: row.id,
       guard_name: `${row.first_name} ${row.last_name}`,
       id_number: row.id_number,
