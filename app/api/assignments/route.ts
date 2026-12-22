@@ -79,6 +79,20 @@ export async function POST(request: Request) {
       )
     }
 
+    const existingAssignment = await sql`
+      SELECT id
+      FROM assignments
+      WHERE guard_id = ${guard_id} AND date::date = ${date}::date
+      LIMIT 1
+    `
+
+    if (existingAssignment.length > 0) {
+      return NextResponse.json(
+        { error: "This guard already has an assignment on this date." },
+        { status: 409 }
+      )
+    }
+
     const result = await sql`
       INSERT INTO assignments (
         guard_id,

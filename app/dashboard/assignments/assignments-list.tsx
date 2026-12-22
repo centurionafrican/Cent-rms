@@ -427,6 +427,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
       }
 
       // Create assignment for each date
+      const conflictingDates: string[] = []
       for (const date of dates) {
         const res = await fetch("/api/assignments", {
           method: "POST",
@@ -434,9 +435,15 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
           body: JSON.stringify({ ...formData, date }),
         })
 
-        if (!res.ok) {
+        if (res.status === 409) {
+          conflictingDates.push(date)
+        } else if (!res.ok) {
           console.error(`Failed to create assignment for ${date}`)
         }
+      }
+
+      if (conflictingDates.length > 0) {
+        alert(`Skipped ${conflictingDates.length} date(s) because this guard already has an assignment: ${conflictingDates.join(", ")}`)
       }
 
       setIsDialogOpen(false)
