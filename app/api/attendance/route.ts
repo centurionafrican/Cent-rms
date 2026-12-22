@@ -12,6 +12,8 @@ export async function GET(request: Request) {
       SELECT 
         a.id,
         a.assignment_id,
+        ast.site_id,
+        s.province as site_province,
         g.first_name || ' ' || g.last_name as guard_name,
         s.name as site_name,
         a.time_in,
