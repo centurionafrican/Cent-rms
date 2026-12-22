@@ -124,11 +124,11 @@ function getApprovalSignature(
     approverName?.toLowerCase().split(/[^a-z]+/).filter(Boolean) ?? []
 
   if (step === "hr" && normalizedNameParts.includes("lise")) {
-    return "/lise-signature.png"
+    return "/signatures/lise-signature.png"
   }
 
   if (normalizedNameParts.includes("josette")) {
-    return "/josette-signature.png"
+    return "/signatures/josette-signature.png"
   }
 
   if (normalizedNameParts.includes("laurent")) {
