@@ -138,9 +138,12 @@ useEffect(() => {
 
   const role = currentUser?.role ?? "admin"
   // Always allow request/approve/execute since user is authenticated
-  const canRequest  = true
-  const canApprove  = true
-  const canExecute  = true
+  const role = currentUser?.role?.toLowerCase()
+
+const canRequest = ["coordinator", "roster_manager", "admin"].includes(role ?? "")
+const canVerify = ["roster_manager", "admin"].includes(role ?? "")
+const canApprove = ["operations_manager", "admin"].includes(role ?? "")
+const canExecute = ["roster_manager", "admin"].includes(role ?? "")
 
   const filtered = requests.filter((r) => {
     const matchTab = tab === "all" || r.status === tab
