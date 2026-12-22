@@ -441,7 +441,7 @@ export function IncidentAnalytics({ dateFrom, dateTo }: ReportAnalyticsProps) {
 }
 
 export function LeaveAnalytics({ dateFrom, dateTo }: ReportAnalyticsProps) {
-  const { data, error, isLoading } = useSWR(
+ const { data, error, isLoading } = useSWR<LeaveAnalyticsData>(
     `/api/reports/analytics?type=leave_analytics&from=${dateFrom}&to=${dateTo}`,
     analyticsFetcher,
   )
