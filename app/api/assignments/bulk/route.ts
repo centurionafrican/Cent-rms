@@ -69,20 +69,9 @@ export async function POST(request: Request) {
 
     // Create assignments for each guard on each date
     let created = 0
-    let skipped = 0
 
     for (const date of dates) {
       for (const guardId of selectedGuardIds) {
-        // Check if assignment already exists
-        const existing = await sql`
-          SELECT id FROM assignments
-          WHERE guard_id = ${guardId} AND site_id = ${siteId} AND shift_id = ${shiftId} AND date = ${date}
-        `
-        if ((existing as unknown as unknown[]).length > 0) {
-          skipped++
-          continue
-        }
-
         await sql`
           INSERT INTO assignments (guard_id, site_id, shift_id, date, status, position)
           VALUES (${guardId}, ${siteId}, ${shiftId}, ${date}, 'scheduled', ${position || null})
@@ -94,10 +83,10 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       created,
-      skipped,
+      skipped: 0,
       guards: selectedGuardIds.length,
       days: dates.length,
-      message: `Created ${created} assignments for ${selectedGuardIds.length} guards over ${dates.length} days. ${skipped} duplicates skipped.`,
+      message: `Created ${created} assignments for ${selectedGuardIds.length} guards over ${dates.length} days.`,
     })
   } catch (error) {
     console.error("Error bulk assigning:", error)
