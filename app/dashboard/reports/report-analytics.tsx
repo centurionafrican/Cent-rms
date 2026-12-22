@@ -120,7 +120,7 @@ export function GuardAnalytics({ dateFrom, dateTo }: ReportAnalyticsProps) {
   if (!data) return <div className="py-4 text-center text-muted-foreground">No attendance data available.</div>
 
   const hasAttendance = Array.isArray(data.status) && data.status.length > 0
-  const summaryData: Array<{ name: string; value: number; color: string }> = (data.status || []).map((item: any, index: number) => ({
+  const summaryData: Array<{ name: string; value: number; color: string }> = (data.status || []).map((item, index) => ({
     name: item.status,
     value: Number(item.count),
     color: COLORS[index % COLORS.length],
