@@ -104,7 +104,7 @@ export function ReportsDashboard({ data }: ReportsDashboardProps) {
 
   // Site drill-down
   const [selectedSite, setSelectedSite] = useState<string | null>(null)
-  const [siteGuards, setSiteGuards] = useState<any[]>([])
+  const [siteGuards, setSiteGuards] = useState<SiteGuard[]>([])
   const [siteError, setSiteError] = useState<string | null>(null)
   const [siteModalOpen, setSiteModalOpen] = useState(false)
   const [loadingSiteGuards, setLoadingSiteGuards] = useState(false)
