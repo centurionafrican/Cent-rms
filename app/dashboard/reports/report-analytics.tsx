@@ -356,7 +356,7 @@ const { data, error, isLoading } = useSWR<SiteAnalyticsData>(
 }
 
 export function IncidentAnalytics({ dateFrom, dateTo }: ReportAnalyticsProps) {
-  const { data, error, isLoading } = useSWR(
+  const { data, error, isLoading } = useSWR<IncidentAnalyticsData>(
     `/api/reports/analytics?type=incident_analytics&from=${dateFrom}&to=${dateTo}`,
     analyticsFetcher,
   )
