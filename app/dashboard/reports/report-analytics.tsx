@@ -451,7 +451,7 @@ export function LeaveAnalytics({ dateFrom, dateTo }: ReportAnalyticsProps) {
   if (!data) return <div className="py-4 text-center text-muted-foreground">No leave data available.</div>
   if (!data.status?.length) return <div className="py-8 text-center text-muted-foreground">No leave requests overlap the selected date range.</div>
 
-  const statusData: Array<{ name: string; value: number; color: string }> = data.status.map((item: any, index: number) => ({
+  const statusData: Array<{ name: string; value: number; color: string }> = data.status.map((item, index) => ({
     name: item.status,
     value: Number(item.count),
     color: COLORS[index % COLORS.length],
