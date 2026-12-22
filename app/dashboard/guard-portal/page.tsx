@@ -97,7 +97,7 @@ export default function GuardPortalPage() {
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [leaves, setLeaves] = useState<Leave[]>([])
   const [leaveBalance, setLeaveBalance] = useState<LeaveBalance | null>(null)
-  const [guardOffs, setGuardOffs] = useState<any[]>([])
+  const [guardOffs, setGuardOffs] = useState<GuardOff[]>([])
   const [error, setError] = useState("")
   const [sendingLink, setSendingLink] = useState(false)
   const [linkSent, setLinkSent] = useState(false)
