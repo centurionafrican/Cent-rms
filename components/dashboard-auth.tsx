@@ -12,11 +12,15 @@ export function DashboardAuth({ children }: { children: React.ReactNode }) {
 
   const router = useRouter()
 
-  useEffect(() => {
-    if (!isAuthenticated) {
-      router.replace("/login")
-    }
-  }, [isAuthenticated, router])
+useEffect(() => {
+  const token = sessionStorage.getItem("auth_token")
+
+  if (!token) {
+    router.replace("/login")
+  } else {
+    setIsAuthenticated(true)
+  }
+}, [router])
 
   if (!isAuthenticated) {
     return (
