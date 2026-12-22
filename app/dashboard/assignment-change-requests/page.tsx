@@ -98,13 +98,34 @@ export default function AssignmentChangeRequestsPage() {
   )
   const requests: ChangeRequest[] = Array.isArray(rawRequests) ? rawRequests : []
 
-  useEffect(() => {
-    // User is authenticated since they're on dashboard - assume admin role
-    if (!currentUser) {
-      setCurrentUser({ id: 0, email: "", role: "admin" })
-    }
-    fetch("/api/guards?status=active&limit=200").then((r) => r.json()).then((d) => setGuards(Array.isArray(d) ? d : d.guards ?? [])).catch(() => {})
-  }, [])
+useEffect(() => {
+  const token = sessionStorage.getItem("auth_token")
+
+  if (token) {
+    fetch("/api/auth/me", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    })
+      .then((r) => {
+        if (!r.ok) throw new Error("Authentication failed")
+        return r.json()
+      })
+      .then((data) => {
+        if (data.user) {
+          setCurrentUser(data.user)
+        }
+      })
+      .catch(() => {
+        setCurrentUser(null)
+      })
+  }
+
+  fetch("/api/guards?status=active&limit=200")
+    .then((r) => r.json())
+    .then((d) => setGuards(Array.isArray(d) ? d : d.guards ?? []))
+    .catch(() => {})
+}, [])
 
   // Load assignments for the request form (search)
   useEffect(() => {
@@ -115,11 +136,12 @@ export default function AssignmentChangeRequestsPage() {
     }).catch(() => {})
   }, [isNewOpen, assignmentSearch])
 
-  const role = currentUser?.role ?? "admin"
-  // Always allow request/approve/execute since user is authenticated
-  const canRequest  = true
-  const canApprove  = true
-  const canExecute  = true
+  const role = currentUser?.role?.toLowerCase() ?? "admin"
+
+const canRequest = ["coordinator", "roster_manager", "admin"].includes(role ?? "")
+const canVerify = ["roster_manager", "admin"].includes(role ?? "")
+const canApprove = ["operations_manager", "admin"].includes(role ?? "")
+const canExecute = ["roster_manager", "admin"].includes(role ?? "")
 
   const filtered = requests.filter((r) => {
     const matchTab = tab === "all" || r.status === tab

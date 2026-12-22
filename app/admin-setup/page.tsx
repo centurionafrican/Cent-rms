@@ -111,7 +111,7 @@ export default function AdminSetupPage() {
           </Button>
 
           <div className="text-xs text-slate-500 bg-slate-100 p-3 rounded">
-            After clicking the button, you'll be redirected to login with your new credentials.
+            After clicking the button, you&apos;ll be redirected to login with your new credentials.
           </div>
         </CardContent>
       </Card>

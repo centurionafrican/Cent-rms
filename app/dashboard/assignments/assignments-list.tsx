@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -160,8 +160,13 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState("")
   const [dateFilter, setDateFilter] = useState("")
-  const [filterFromDate, setFilterFromDate] = useState(formatDateKey(new Date()))
-  const [filterToDate, setFilterToDate] = useState(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0])
+const [filterFromDate, setFilterFromDate] = useState(() => formatDateKey(new Date()))
+
+const [filterToDate, setFilterToDate] = useState(() => {
+  const date = new Date()
+  date.setDate(date.getDate() + 30)
+  return formatDateKey(date)
+})
   const [relieverId, setRelieverId] = useState("")
   const [bulkRelievingSiteId, setBulkRelievingSiteId] = useState("")
   const [bulkRelievingCount, setBulkRelievingCount] = useState("1")
@@ -1437,8 +1442,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                             <SelectTrigger className="h-9"><SelectValue placeholder="All levels" /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="all">All levels</SelectItem>
-                              <SelectItem value="Master's Degree">Master's Degree</SelectItem>
-                              <SelectItem value="Bachelor's Degree">Bachelor's Degree</SelectItem>
+                              <SelectItem value="Master's Degree">Master&apos;s Degree</SelectItem>
+                              <SelectItem value="Bachelor's Degree">Bachelor&apos;s Degree</SelectItem>
                               <SelectItem value="Advanced Level (A Level)">Advanced Level (A Level)</SelectItem>
                               <SelectItem value="Ordinary Level (O Level)">Ordinary Level (O Level)</SelectItem>
                               <SelectItem value="Primary Education">Primary Education</SelectItem>

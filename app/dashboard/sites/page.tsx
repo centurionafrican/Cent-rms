@@ -285,7 +285,9 @@ export default function SitesPage() {
       <div className="space-y-3">
         <div>
           <Label className="text-base font-semibold">Primary Contact Details</Label>
-          <p className="text-xs text-muted-foreground mt-1">Add additional contacts in the "Site Contacts" section in the detail view</p>
+          <p className="text-xs text-muted-foreground mt-1">
+  Add additional contacts in the &quot;Site Contacts&quot; section in the detail view
+</p>
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
@@ -616,7 +618,9 @@ export default function SitesPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-            <AlertDialogDescription>This will permanently delete "{selectedSite?.name}".</AlertDialogDescription>
+           <AlertDialogDescription>
+  This will permanently delete &quot;{selectedSite?.name}&quot;.
+</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
