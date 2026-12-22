@@ -470,8 +470,8 @@ export default function ClientsPage() {
               </div>
               <div className="col-span-2 space-y-2">
                 <Label className="text-base font-semibold">Primary Contact Details</Label>
-                <p className="text-xs text-muted-foreground">Add additional contacts in the "Client Contacts" section below</p>
-              </div>
+                <p className="text-xs text-muted-foreground">Add additional contacts in the &quot;Client Contacts&quot; section below</p>    
+                </div>
               <div className="space-y-2">
                 <Label>Contact Person *</Label>
                 <Input required value={formData.contact_person} onChange={(e) => setFormData({ ...formData, contact_person: e.target.value })} placeholder="Main contact name" />
