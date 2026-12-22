@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server"
 import { getSession } from "@/lib/auth"
+import { isRosterManager } from "@/lib/db"
 
 export async function GET() {
   const user = await getSession()
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  return NextResponse.json({ id: user.id, email: user.email, role: user.role })
+  return NextResponse.json({
+    id: user.id,
+    email: user.email,
+    role: user.role,
+    canDeleteAttendance: user.role === "admin" || isRosterManager(user),
+  })
 }

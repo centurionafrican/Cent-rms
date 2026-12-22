@@ -48,6 +48,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { SiteLocationNavigator } from "@/components/site-location-navigator"
 
 // Helper function to get next Thursday
 function getNextThursday(): string {
@@ -165,7 +166,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
   const [bulkRelievingSiteId, setBulkRelievingSiteId] = useState("")
   const [bulkRelievingCount, setBulkRelievingCount] = useState("1")
   const [bulkRelievingGuards, setBulkRelievingGuards] = useState<Guard[]>([])
-  
+
   // Bulk relief selection state
   const [selectedAssignmentIds, setSelectedAssignmentIds] = useState<number[]>([])
   const [isBulkRelieveDialogOpen, setIsBulkRelieveDialogOpen] = useState(false)
@@ -173,16 +174,16 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
   const [isBulkRelieving, setIsBulkRelieving] = useState(false)
   const [suggestedRelievers, setSuggestedRelievers] = useState<Guard[]>([])
   const [isLoadingSuggestedRelievers, setIsLoadingSuggestedRelievers] = useState(false)
-  
+
   // Bulk status change state
   const [isBulkStatusDialogOpen, setIsBulkStatusDialogOpen] = useState(false)
   const [bulkStatusValue, setBulkStatusValue] = useState("")
   const [isBulkStatusChanging, setIsBulkStatusChanging] = useState(false)
-  
+
   // Pending reliever assignments state
   const [pendingRelieversCount, setPendingRelieversCount] = useState(0)
   const [isPendingRelieversOpen, setIsPendingRelieversOpen] = useState(false)
-  
+
   // Filter state for auto assignment
   const [filterJobTitle, setFilterJobTitle] = useState("")
   const [filterGender, setFilterGender] = useState("")
@@ -243,6 +244,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
   })
   const [bulkResult, setBulkResult] = useState<{ assigned: number; total: number } | null>(null)
   const [viewMode, setViewMode] = useState<"list" | "week">("list")
+  const [selectedLocation, setSelectedLocation] = useState<string | null>(null)
+  const [selectedSiteId, setSelectedSiteId] = useState<number | null>(null)
   const [weekStart, setWeekStart] = useState(() => {
     const today = new Date()
     const daysSinceMonday = (today.getDay() + 6) % 7
@@ -359,7 +362,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
 
     return ""
   }
-  
+
  const filteredAssignments = assignments.filter((a) => {
     const q = search.toLowerCase().trim()
     const matchesSearch = !q || `${a.guard_name} ${a.site_name} ${a.shift_name} ${a.position ?? ""} ${a.status}`
@@ -373,8 +376,33 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
     return matchesSearch && matchesDateRange
   })
 
-  // Group the filtered assignments by calendar date for the List view.
-  const assignmentsByDate = filteredAssignments.reduce((groups, assignment) => {
+  const locationGroups = Array.from(
+    filteredAssignments.reduce((locations, assignment) => {
+      const locationName = assignment.site_province?.trim() || "Location not set"
+      const sitesForLocation = locations.get(locationName) ?? new Map<number, { name: string; count: number }>()
+      const site = sitesForLocation.get(assignment.site_id) ?? { name: assignment.site_name, count: 0 }
+      site.count += 1
+      sitesForLocation.set(assignment.site_id, site)
+      locations.set(locationName, sitesForLocation)
+      return locations
+    }, new Map<string, Map<number, { name: string; count: number }>>())
+  ).map(([name, sitesForLocation]) => {
+    const groupedSites = Array.from(sitesForLocation, ([id, site]) => ({ id, ...site }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return {
+      name,
+      count: groupedSites.reduce((total, site) => total + site.count, 0),
+      sites: groupedSites,
+    }
+  }).sort((a, b) => a.name.localeCompare(b.name))
+
+  const siteAssignments = filteredAssignments.filter(
+    (assignment) => assignment.site_id === selectedSiteId &&
+      (assignment.site_province?.trim() || "Location not set") === selectedLocation
+  )
+
+  // Group the selected site's assignments by calendar date.
+  const assignmentsByDate = siteAssignments.reduce((groups, assignment) => {
     const dateKey = getAssignmentDateKey(assignment.date)
     if (!groups[dateKey]) groups[dateKey] = []
     groups[dateKey].push(assignment)
@@ -436,7 +464,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
       position: "",
     })
   }
-  
+
    async function handleDelete(id: number) {
     if (!confirm("Are you sure you want to delete this assignment?")) return
 
@@ -529,7 +557,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
 
     setIsBulkRelieving(true)
     const relieverAssignments = []
-    
+
     try {
       for (const assignmentId of selectedAssignmentIds) {
         // Update assignment with reliever
@@ -548,7 +576,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                 : a
             )
           )
-          
+
           // Create auto-assignment for the reliever
           try {
             const autoRes = await fetch("/api/assignments/create-from-relief", {
@@ -559,7 +587,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                 relieverId: Number(bulkRelieveGuardId),
               }),
             })
-            
+
             if (autoRes.ok) {
               const autoAssignmentData = await autoRes.json()
               relieverAssignments.push(autoAssignmentData.assignment)
@@ -569,20 +597,20 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
           }
         }
       }
-      
+
          // Show count of pending assignments
       setPendingRelieversCount(relieverAssignments.length)
-      
+
       // Show notification
       alert(
         `Successfully assigned ${selectedAssignmentIds.length} relievers. ` +
         `${relieverAssignments.length} auto-assignment${relieverAssignments.length !== 1 ? "s" : ""} created.`
       )
-      
+
       setIsBulkRelieveDialogOpen(false)
       setSelectedAssignmentIds([])
       setBulkRelieveGuardId("")
-      
+
       // Show pending assignments confirmation if any
       if (relieverAssignments.length > 0) {
         setIsPendingRelieversOpen(true)
@@ -597,47 +625,47 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
 
   async function loadSuggestedRelievers() {
     if (selectedAssignmentIds.length === 0) return
-    
+
     setIsLoadingSuggestedRelievers(true)
     try {
       // Find available guards with no conflicts on those dates
       let availableGuards = guards.filter(g => {
         if (g.status === "dismissed" || g.status === "quit") return false
-        
+
         // Check if guard is available for all selected assignments
         return selectedAssignmentIds.every(assignmentId => {
           const assignment = assignments.find(a => a.id === assignmentId)
           if (!assignment) return false
-          
+
           // Check for conflicts on the same date
-          const conflictingAssignment = assignments.find(a => 
+          const conflictingAssignment = assignments.find(a =>
             a.guard_id === g.id &&
             a.id !== assignmentId &&
             a.date === assignment.date
           )
-          
+
           return !conflictingAssignment
         })
-      })  
-      
+      })
+
                  // Apply filters
       if (filterJobTitle) {
-        availableGuards = availableGuards.filter(g => 
+        availableGuards = availableGuards.filter(g =>
           g.title?.toLowerCase().includes(filterJobTitle.toLowerCase())
         )
       }
       if (filterGender) {
-        availableGuards = availableGuards.filter(g => 
+        availableGuards = availableGuards.filter(g =>
           g.gender?.toLowerCase() === filterGender.toLowerCase()
         )
       }
       if (filterEducationLevel) {
-        availableGuards = availableGuards.filter(g => 
+        availableGuards = availableGuards.filter(g =>
           g.education_level?.toLowerCase().includes(filterEducationLevel.toLowerCase())
         )
       }
       if (filterDisciplineRecord) {
-        availableGuards = availableGuards.filter(g => 
+        availableGuards = availableGuards.filter(g =>
           g.discipline?.toLowerCase().includes(filterDisciplineRecord.toLowerCase())
         )
       }
@@ -647,7 +675,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
           return languages.some(lang => lang?.toLowerCase().includes(filterLanguages.toLowerCase()))
         })
       }
-      
+
       setSuggestedRelievers(availableGuards.slice(0, 5))
       if (availableGuards.length > 0) {
         setBulkRelieveGuardId(String(availableGuards[0].id))
@@ -657,8 +685,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
     } finally {
       setIsLoadingSuggestedRelievers(false)
     }
-  }      
-  
+  }
+
    function toggleAssignmentSelection(id: number) {
     setSelectedAssignmentIds((prev) =>
       prev.includes(id) ? prev.filter((aid) => aid !== id) : [...prev, id]
@@ -666,7 +694,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
   }
 
   function selectAllVisibleAssignments() {
-    const visibleIds = filteredAssignments.map((assignment) => assignment.id)
+    const visibleIds = siteAssignments.map((assignment) => assignment.id)
     const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedAssignmentIds.includes(id))
     if (allVisibleSelected) {
       setSelectedAssignmentIds((prev) => prev.filter((id) => !visibleIds.includes(id)))
@@ -714,7 +742,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
       alert("Please select site and at least one guard")
       return
     }
-    
+
        setLoading(true)
     try {
       const count = parseInt(bulkRelievingCount)
@@ -809,7 +837,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
           province: rotationProvince === "all" ? null : rotationProvince,
         }),
       })
-      
+
           if (res.ok) {
         const result = await res.json()
         alert(`Rotation completed! ${result.rotatedCount} assignments rotated for ${rotationDate}.`)
@@ -1024,9 +1052,9 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                     value={formData.guard_id || ""}
                     onValueChange={(value) => {
                       const selectedGuard = guards.find(g => g.id === Number(value))
-                      setFormData({ 
-                        ...formData, 
-                        guard_id: value 
+                      setFormData({
+                        ...formData,
+                        guard_id: value
                       })
                     }}
                   >
@@ -1170,7 +1198,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
               </DialogFooter>
             </DialogContent>
           </Dialog>
-          
+
           {/* Manual Bulk Assignment Dialog */}
           <Dialog open={isManualBulkDialogOpen} onOpenChange={setIsManualBulkDialogOpen}>
             <DialogTrigger asChild>
@@ -1366,7 +1394,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                     <div className="border-t pt-4">
                       <h4 className="font-semibold text-sm mb-3">Filter Guards By:</h4>
                       <div className="grid grid-cols-2 gap-3">
- 
+
                         {/* Guard Title */}
                         <div className="grid gap-2">
                           <Label className="text-sm">Guard Title</Label>
@@ -1467,7 +1495,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                             </SelectContent>
                           </Select>
                         </div>
-                        
+
                          {/* Maternity Status — only when Female is selected */}
                         {bulkGuardFilters.gender === "Female" && (
                           <div className="grid gap-2 col-span-2">
@@ -1574,7 +1602,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
             </DialogFooter>
           </DialogContent>
         </Dialog>
-        
+
              {/* Bulk Relief Selected Dialog */}
         <Dialog open={isBulkRelieveDialogOpen} onOpenChange={setIsBulkRelieveDialogOpen}>
           <DialogContent className="max-w-md flex flex-col max-h-[90vh]">
@@ -1638,8 +1666,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                       className="h-8 text-sm"
                     />
                   </div>
-                </div>  
-                
+                </div>
+
                   {/* Selected Guard Details in Filter Section */}
                 {bulkRelieveGuardId && suggestedRelievers.find(g => g.id === Number(bulkRelieveGuardId)) && (
                   <div className="border-t pt-4 mt-4 space-y-3">
@@ -1716,7 +1744,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                   </div>
                 </div>
               ) : null}
-              
+
                           <div>
                 <Label>Or Select Another Guard</Label>
                 <Select value={bulkRelieveGuardId} onValueChange={setBulkRelieveGuardId}>
@@ -1823,7 +1851,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
               <TabsList>
                 <TabsTrigger value="list" className="flex items-center gap-2">
                   <List className="h-4 w-4" />
-                  List      
+                  List
                                  </TabsTrigger>
                 <TabsTrigger value="week" className="flex items-center gap-2">
                   <CalendarDays className="h-4 w-4" />
@@ -1836,7 +1864,28 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
 
         <Card>
           <CardContent className="pt-6">
-            <TabsContent value="list" className="mt-0">
+            <TabsContent value="list" className="mt-0 space-y-4">
+              <SiteLocationNavigator
+                groups={locationGroups}
+                selectedLocation={selectedLocation}
+                selectedSiteId={selectedSiteId}
+                onSelectLocation={(name) => {
+                  setSelectedLocation(name)
+                  setSelectedSiteId(null)
+                }}
+                onSelectSite={setSelectedSiteId}
+                onBackToLocations={() => {
+                  setSelectedLocation(null)
+                  setSelectedSiteId(null)
+                  setSelectedAssignmentIds([])
+                }}
+                onBackToSites={() => {
+                  setSelectedSiteId(null)
+                  setSelectedAssignmentIds([])
+                }}
+              />
+              {selectedSiteId !== null && (
+                <div className="space-y-4">
               {selectedAssignmentIds.length > 0 && (
                 <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-between">
                   <span className="text-sm font-medium text-blue-900">{selectedAssignmentIds.length} assignment{selectedAssignmentIds.length !== 1 ? "s" : ""} selected</span>
@@ -1861,15 +1910,15 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                     }} className="bg-blue-600 hover:bg-blue-700">
                       Assign Reliever to Selected
                     </Button>
-                  </div>   
+                  </div>
                                   </div>
               )}
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-12">
-                      <Checkbox 
-                        checked={filteredAssignments.length > 0 && filteredAssignments.every((assignment) => selectedAssignmentIds.includes(assignment.id))}
+                      <Checkbox
+                        checked={siteAssignments.length > 0 && siteAssignments.every((assignment) => selectedAssignmentIds.includes(assignment.id))}
                         onCheckedChange={selectAllVisibleAssignments}
                       />
                     </TableHead>
@@ -1884,7 +1933,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredAssignments.length === 0 ? (
+                  {siteAssignments.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={9} className="text-center py-12">
                         <div className="space-y-2">
@@ -1919,7 +1968,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                         .map((assignment) => (
                       <TableRow key={assignment.id} className="hover:bg-muted/50 transition-colors">
                         <TableCell className="w-12">
-                          <Checkbox 
+                          <Checkbox
                             checked={selectedAssignmentIds.includes(assignment.id)}
                             onCheckedChange={() => toggleAssignmentSelection(assignment.id)}
                           />
@@ -1958,7 +2007,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                           }
                         </TableCell>
                         <TableCell>
-                          <Select 
+                          <Select
                                                       value={assignment.status}
                             onValueChange={(value) => updateStatus(assignment.id, value)}
                           >
@@ -2021,7 +2070,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                                   >
                                     <Trash2 className="h-4 w-4" />
                                   </Button>
-                                </TooltipTrigger> 
+                                </TooltipTrigger>
                                  <TooltipContent>Delete Assignment</TooltipContent>
                               </Tooltip>
                             </TooltipProvider>
@@ -2033,6 +2082,8 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                   )}
                 </TableBody>
               </Table>
+                </div>
+              )}
             </TabsContent>
             <TabsContent value="week" className="mt-0">
               {/* Week Navigation */}
@@ -2142,7 +2193,7 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
                           })}
                         </TableRow>
                       ))
-                    )}  
+                    )}
                    </TableBody>
                 </Table>
               </div>
@@ -2167,4 +2218,4 @@ export function AssignmentsList({ initialAssignments, guards, sites, shifts }: A
     </div>
   )
 }
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      
+

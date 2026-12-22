@@ -1,6 +1,6 @@
 import { getSession } from "@/lib/auth"
-import { sql } from "@/lib/db"
-import { AttendanceList } from "./attendance-list"
+import { isRosterManager, sql } from "@/lib/db"
+import { AttendanceList, type Attendance, type TodayAssignment } from "./attendance-list"
 
 async function getAttendance() {
   return await sql`
@@ -8,9 +8,11 @@ async function getAttendance() {
       att.*,
       a.date,
       a.guard_id,
+      a.site_id,
       g.first_name || ' ' || g.last_name as guard_name,
       g.phone as guard_phone,
       s.name as site_name,
+      s.province as site_province,
       sh.name as shift_name,
       sh.start_time as shift_start,
       sh.end_time as shift_end
@@ -30,6 +32,7 @@ async function getTodayAssignments() {
       a.*,
       g.first_name || ' ' || g.last_name as guard_name,
       s.name as site_name,
+      s.province as site_province,
       sh.name as shift_name,
       att.id as attendance_id,
       att.time_in,
@@ -63,9 +66,10 @@ export default async function AttendancePage() {
         </p>
       </div>
 
-      <AttendanceList 
-        initialAttendance={attendance} 
-        todayAssignments={todayAssignments}
+      <AttendanceList
+        initialAttendance={attendance as unknown as Attendance[]}
+        todayAssignments={todayAssignments as unknown as TodayAssignment[]}
+        canDeleteAttendance={user.role === "admin" || isRosterManager(user)}
       />
     </div>
   )

@@ -10,14 +10,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Clock, Search, LogIn, LogOut, Plus } from "lucide-react"
+import { Clock, Search, LogIn, LogOut, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
+import { SiteLocationNavigator, type SiteLocationGroup } from "@/components/site-location-navigator"
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
 
 interface Attendance {
   id: number
   assignment_id: number
+  site_id: number
+  site_province: string | null
   guard_name: string
   site_name: string
   time_in: string | null
@@ -35,6 +38,8 @@ interface Guard {
 interface Assignment {
   id: number
   guard_id: number
+  site_id: number
+  site_province: string | null
   guard_name: string
   site_name: string
   shift_name: string
@@ -44,6 +49,8 @@ interface Assignment {
 export default function TimeAttendancePage() {
   const [search, setSearch] = useState("")
   const [dateFilter, setDateFilter] = useState(new Date().toISOString().split("T")[0])
+  const [selectedLocation, setSelectedLocation] = useState<string | null>(null)
+  const [selectedSiteId, setSelectedSiteId] = useState<number | null>(null)
   const [isClockInOpen, setIsClockInOpen] = useState(false)
   const [isClockOutOpen, setIsClockOutOpen] = useState(false)
   const [selectedAssignment, setSelectedAssignment] = useState("")
@@ -60,13 +67,46 @@ export default function TimeAttendancePage() {
     `/api/assignments?date=${dateFilter}&limit=200`,
     fetcher
   )
-  const assignments: Assignment[] = Array.isArray(assignmentsData) 
-    ? assignmentsData 
+  const { data: session } = useSWR("/api/session", fetcher)
+  const canDeleteAttendance = Boolean(session?.canDeleteAttendance)
+  const assignments: Assignment[] = Array.isArray(assignmentsData)
+    ? assignmentsData
     : assignmentsData?.assignments || []
 
   const filtered = records.filter((r: Attendance) =>
     r.guard_name?.toLowerCase().includes(search.toLowerCase()) ||
     r.site_name?.toLowerCase().includes(search.toLowerCase())
+  )
+
+  const locationGroups: SiteLocationGroup[] = Array.from(
+    assignments.reduce((locations, assignment) => {
+      const locationName = assignment.site_province?.trim() || "Location not set"
+      const sites = locations.get(locationName) ?? new Map<number, { name: string; count: number }>()
+      const site = sites.get(assignment.site_id) ?? { name: assignment.site_name, count: 0 }
+      site.count += 1
+      sites.set(assignment.site_id, site)
+      locations.set(locationName, sites)
+      return locations
+    }, new Map<string, Map<number, { name: string; count: number }>>())
+  ).map(([name, sites]) => {
+    const groupedSites = Array.from(sites, ([id, site]) => ({ id, ...site }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return {
+      name,
+      count: groupedSites.reduce((total, site) => total + site.count, 0),
+      sites: groupedSites,
+    }
+  }).sort((a, b) => a.name.localeCompare(b.name))
+
+  const selectedAssignments = assignments.filter((assignment) =>
+    assignment.site_id === selectedSiteId &&
+    (assignment.site_province?.trim() || "Location not set") === selectedLocation &&
+    (assignment.guard_name.toLowerCase().includes(search.toLowerCase()) ||
+      assignment.site_name.toLowerCase().includes(search.toLowerCase()))
+  )
+  const selectedRecords = filtered.filter((record: Attendance) =>
+    record.site_id === selectedSiteId &&
+    (record.site_province?.trim() || "Location not set") === selectedLocation
   )
 
   const stats = {
@@ -176,6 +216,18 @@ export default function TimeAttendancePage() {
       toast.error("Error recording clock out")
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleDeleteAttendance(attendanceId: number) {
+    if (!canDeleteAttendance || !window.confirm("Delete this attendance record? This cannot be undone.")) return
+    try {
+      const response = await fetch(`/api/attendance/${attendanceId}`, { method: "DELETE" })
+      if (!response.ok) throw new Error("Unable to delete attendance record")
+      toast.success("Attendance record deleted")
+      mutate(`/api/attendance?date=${dateFilter}&limit=500`)
+    } catch {
+      toast.error("Could not delete this attendance record")
     }
   }
 
@@ -354,14 +406,32 @@ export default function TimeAttendancePage() {
         />
       </div>
 
+      <SiteLocationNavigator
+        groups={locationGroups}
+        selectedLocation={selectedLocation}
+        selectedSiteId={selectedSiteId}
+        onSelectLocation={(name) => {
+          setSelectedLocation(name)
+          setSelectedSiteId(null)
+        }}
+        onSelectSite={setSelectedSiteId}
+        onBackToLocations={() => {
+          setSelectedLocation(null)
+          setSelectedSiteId(null)
+        }}
+        onBackToSites={() => setSelectedSiteId(null)}
+      />
+
+      {selectedSiteId !== null && (
+      <div className="space-y-6">
       {/* Assignments Table - Clock In/Out for each guard */}
       <Card>
         <CardHeader>
           <CardTitle>Guard Assignments - Clock In/Out</CardTitle>
         </CardHeader>
         <CardContent>
-          {assignments.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">No assignments found for {dateFilter}</div>
+          {selectedAssignments.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">No assignments found for this site on {dateFilter}</div>
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -377,12 +447,7 @@ export default function TimeAttendancePage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {assignments
-                    .filter((a: Assignment) => 
-                      a.guard_name?.toLowerCase().includes(search.toLowerCase()) ||
-                      a.site_name?.toLowerCase().includes(search.toLowerCase())
-                    )
-                    .map((assignment: Assignment) => {
+                  {selectedAssignments.map((assignment: Assignment) => {
                       const attendanceRecord = records.find(
                         (r: Attendance) => r.assignment_id === assignment.id
                       )
@@ -444,6 +509,17 @@ export default function TimeAttendancePage() {
                               {isClockedOut && (
                                 <span className="text-sm text-green-600 font-medium">Done</span>
                               )}
+                              {canDeleteAttendance && attendanceRecord && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label={`Delete attendance for ${assignment.guard_name}`}
+                                  className="text-destructive hover:text-destructive"
+                                  onClick={() => handleDeleteAttendance(attendanceRecord.id)}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              )}
                             </div>
                           </TableCell>
                         </TableRow>
@@ -464,8 +540,8 @@ export default function TimeAttendancePage() {
         <CardContent>
           {isLoading ? (
             <div className="text-center py-8 text-muted-foreground">Loading...</div>
-          ) : filtered.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">No records found</div>
+          ) : selectedRecords.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">No attendance records found for this site</div>
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -477,10 +553,11 @@ export default function TimeAttendancePage() {
                     <TableHead>Check-In</TableHead>
                     <TableHead>Check-Out</TableHead>
                     <TableHead>Status</TableHead>
+                    {canDeleteAttendance && <TableHead>Actions</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.map((record: Attendance) => (
+                  {selectedRecords.map((record: Attendance) => (
                     <TableRow key={record.id}>
                       <TableCell className="font-medium">{record.guard_name}</TableCell>
                       <TableCell>{record.site_name}</TableCell>
@@ -504,6 +581,19 @@ export default function TimeAttendancePage() {
                           {record.status}
                         </Badge>
                       </TableCell>
+                      {canDeleteAttendance && (
+                        <TableCell>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Delete attendance for ${record.guard_name}`}
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => handleDeleteAttendance(record.id)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -512,6 +602,8 @@ export default function TimeAttendancePage() {
           )}
         </CardContent>
       </Card>
+      </div>
+      )}
       </div>
     </main>
   )

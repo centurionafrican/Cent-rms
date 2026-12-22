@@ -13,12 +13,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Timer, LogIn, LogOut, Search } from "lucide-react"
+import { Timer, LogIn, LogOut, Search, Trash2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
+import { SiteLocationNavigator, type SiteLocationGroup } from "@/components/site-location-navigator"
 
-interface Attendance {
+export interface Attendance {
   id: number
   assignment_id: number
+  site_id: number
+  site_province: string | null
   time_in: string | null
   time_out: string | null
   status: string
@@ -31,9 +34,11 @@ interface Attendance {
   shift_end: string
 }
 
-interface TodayAssignment {
+export interface TodayAssignment {
   id: number
   guard_id: number
+  site_id: number
+  site_province: string | null
   guard_name: string
   site_name: string
   shift_name: string
@@ -46,18 +51,72 @@ interface TodayAssignment {
 interface AttendanceListProps {
   initialAttendance: Attendance[]
   todayAssignments: TodayAssignment[]
+  canDeleteAttendance: boolean
 }
 
-export function AttendanceList({ initialAttendance, todayAssignments }: AttendanceListProps) {
+export function AttendanceList({ initialAttendance, todayAssignments, canDeleteAttendance }: AttendanceListProps) {
   const router = useRouter()
-  const [attendance] = useState<Attendance[]>(initialAttendance)
+  const [attendance, setAttendance] = useState<Attendance[]>(initialAttendance)
   const [assignments, setAssignments] = useState<TodayAssignment[]>(todayAssignments)
   const [loading, setLoading] = useState<number | null>(null)
+  const [deleting, setDeleting] = useState<number | null>(null)
   const [search, setSearch] = useState("")
+  const [selectedLocation, setSelectedLocation] = useState<string | null>(null)
+  const [selectedSiteId, setSelectedSiteId] = useState<number | null>(null)
 
   const filteredAttendance = attendance.filter((a) =>
     `${a.guard_name} ${a.site_name}`.toLowerCase().includes(search.toLowerCase())
   )
+
+  const locationGroups = Array.from(
+    [...assignments, ...attendance].reduce((locations, record) => {
+      const locationName = record.site_province?.trim() || "Location not set"
+      const sites = locations.get(locationName) ?? new Map<number, { name: string; count: number }>()
+      const site = sites.get(record.site_id) ?? { name: record.site_name, count: 0 }
+      site.count += 1
+      sites.set(record.site_id, site)
+      locations.set(locationName, sites)
+      return locations
+    }, new Map<string, Map<number, { name: string; count: number }>>())
+  ).map(([name, sites]) => {
+    const groupedSites = Array.from(sites, ([id, site]) => ({ id, ...site }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return {
+      name,
+      count: groupedSites.reduce((total, site) => total + site.count, 0),
+      sites: groupedSites,
+    }
+  }).sort((a, b) => a.name.localeCompare(b.name)) as SiteLocationGroup[]
+
+  const siteAssignments = assignments.filter((assignment) =>
+    assignment.site_id === selectedSiteId &&
+    (assignment.site_province?.trim() || "Location not set") === selectedLocation
+  )
+  const siteAttendance = filteredAttendance.filter((record) =>
+    record.site_id === selectedSiteId &&
+    (record.site_province?.trim() || "Location not set") === selectedLocation
+  )
+
+  async function handleDeleteAttendance(attendanceId: number) {
+    if (!canDeleteAttendance || !window.confirm("Delete this attendance record? This cannot be undone.")) return
+    setDeleting(attendanceId)
+    try {
+      const response = await fetch(`/api/attendance/${attendanceId}`, { method: "DELETE" })
+      if (!response.ok) throw new Error("Unable to delete attendance record")
+      setAttendance((current) => current.filter((record) => record.id !== attendanceId))
+      setAssignments((current) => current.map((assignment) =>
+        assignment.attendance_id === attendanceId
+          ? { ...assignment, attendance_id: null, time_in: null, time_out: null, attendance_status: null }
+          : assignment
+      ))
+      router.refresh()
+    } catch (error) {
+      console.error("Failed to delete attendance record:", error)
+      window.alert("Could not delete this attendance record. Please try again.")
+    } finally {
+      setDeleting(null)
+    }
+  }
 
   async function handleClockIn(assignmentId: number) {
     setLoading(assignmentId)
@@ -114,6 +173,23 @@ export function AttendanceList({ initialAttendance, todayAssignments }: Attendan
 
   return (
     <div className="space-y-6">
+      <SiteLocationNavigator
+        groups={locationGroups}
+        selectedLocation={selectedLocation}
+        selectedSiteId={selectedSiteId}
+        onSelectLocation={(name) => {
+          setSelectedLocation(name)
+          setSelectedSiteId(null)
+        }}
+        onSelectSite={setSelectedSiteId}
+        onBackToLocations={() => {
+          setSelectedLocation(null)
+          setSelectedSiteId(null)
+        }}
+        onBackToSites={() => setSelectedSiteId(null)}
+      />
+      {selectedSiteId !== null && (
+      <div className="space-y-6">
       {/* Today's Assignments */}
       <Card>
         <CardHeader>
@@ -136,14 +212,14 @@ export function AttendanceList({ initialAttendance, todayAssignments }: Attendan
               </TableRow>
             </TableHeader>
             <TableBody>
-              {assignments.length === 0 ? (
+              {siteAssignments.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
                     No assignments for today.
                   </TableCell>
                 </TableRow>
               ) : (
-                assignments.map((assignment) => (
+                siteAssignments.map((assignment) => (
                   <TableRow key={assignment.id}>
                     <TableCell className="font-medium">{assignment.guard_name}</TableCell>
                     <TableCell>{assignment.site_name}</TableCell>
@@ -207,6 +283,18 @@ export function AttendanceList({ initialAttendance, todayAssignments }: Attendan
                       ) : (
                         <span className="text-sm text-muted-foreground">Completed</span>
                       )}
+                      {canDeleteAttendance && assignment.attendance_id !== null && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="ml-1 text-destructive hover:text-destructive"
+                          aria-label={`Delete attendance for ${assignment.guard_name}`}
+                          onClick={() => handleDeleteAttendance(assignment.attendance_id!)}
+                          disabled={deleting === assignment.attendance_id}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))
@@ -241,17 +329,18 @@ export function AttendanceList({ initialAttendance, todayAssignments }: Attendan
                 <TableHead>Clock In</TableHead>
                 <TableHead>Clock Out</TableHead>
                 <TableHead>Status</TableHead>
+                {canDeleteAttendance && <TableHead>Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredAttendance.length === 0 ? (
+              {siteAttendance.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
+                  <TableCell colSpan={canDeleteAttendance ? 8 : 7} className="text-center text-muted-foreground py-8">
                     No attendance records found.
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredAttendance.map((record) => (
+                siteAttendance.map((record) => (
                   <TableRow key={record.id}>
                     <TableCell>{new Date(record.date).toLocaleDateString()}</TableCell>
                     <TableCell className="font-medium">{record.guard_name}</TableCell>
@@ -287,6 +376,20 @@ export function AttendanceList({ initialAttendance, todayAssignments }: Attendan
                         {record.status}
                       </Badge>
                     </TableCell>
+                    {canDeleteAttendance && (
+                      <TableCell>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-destructive hover:text-destructive"
+                          aria-label={`Delete attendance for ${record.guard_name}`}
+                          onClick={() => handleDeleteAttendance(record.id)}
+                          disabled={deleting === record.id}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))
               )}
@@ -294,6 +397,8 @@ export function AttendanceList({ initialAttendance, todayAssignments }: Attendan
           </Table>
         </CardContent>
       </Card>
+      </div>
+      )}
     </div>
   )
 }
