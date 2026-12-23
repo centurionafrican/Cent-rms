@@ -100,15 +100,27 @@ export async function notifyGuardAssignment(
 }
 
 /**
- * Get users by role for notification
+ * Get active users by role for notification
  */
 export async function getUsersByRole(role: string): Promise<Array<{ id: number; email: string; first_name: string }>> {
   const users = await sql`
-    SELECT id, email, first_name 
-    FROM users 
-    WHERE role = ${role} AND email IS NOT NULL
+    SELECT id, email, first_name
+    FROM users
+    WHERE role = ${role} AND email IS NOT NULL AND is_active = true
   `
   return users as Array<{ id: number; email: string; first_name: string }>
+}
+
+/**
+ * Get active users holding any of the given roles
+ */
+export async function getUsersByRoles(roles: string[]): Promise<Array<{ id: number; email: string; first_name: string; last_name: string; role: string }>> {
+  const users = await sql`
+    SELECT id, email, first_name, last_name, role
+    FROM users
+    WHERE role = ANY(${roles}::text[]) AND email IS NOT NULL AND is_active = true
+  `
+  return users as Array<{ id: number; email: string; first_name: string; last_name: string; role: string }>
 }
 
 /**
@@ -208,13 +220,13 @@ export async function notifyApprovalRequest(
           
           <div class="details">
             <p><strong>Request Type:</strong> ${requestTypeLabels[requestType]}</p>
-            <p><strong>Requested By:</strong> ${requesterName}</p>
-            <p><strong>Details:</strong> ${details}</p>
+            <p><strong>Requested By:</strong> ${escapeHtml(requesterName)}</p>
+            <p><strong>Details:</strong> ${escapeHtml(details)}</p>
           </div>
           
           <p>Please log in to the RMS system to review and approve or reject this request.</p>
           
-          <a href="${process.env.NEXT_PUBLIC_APP_URL || "https://centurion-rms.vercel.app"}/dashboard/${reviewPaths[requestType]}" class="button">
+          <a href="${process.env.NEXT_PUBLIC_APP_URL || "https://centuriongrp.rw"}/dashboard/${reviewPaths[requestType]}" class="button">
             Review Request
           </a>
         </div>
@@ -265,6 +277,6 @@ export async function notifyOffDayRequest(input: {
   dates: string[]
 }): Promise<{ sent: number; failed: number }> {
   const approverRole = input.stage === "verify" ? "roster_manager" : "operations_manager"
-  const details = `${escapeHtml(input.guardName)}: ${escapeHtml(input.reason)} (${escapeHtml(formatDateSpan(input.dates))})`
-  return notifyApprovalRequest("off_day", input.requestId, approverRole, escapeHtml(input.requesterName), details)
+  const details = `${input.guardName}: ${input.reason} (${formatDateSpan(input.dates)})`
+  return notifyApprovalRequest("off_day", input.requestId, approverRole, input.requesterName, details)
 }

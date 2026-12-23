@@ -2,7 +2,8 @@
 import { NextResponse } from "next/server"
 import { sql, isRosterManager } from "@/lib/db"
 import { getSession } from "@/lib/auth"
-import { sendEmail, assignmentChangeRequestEmail } from "@/lib/email"
+import { sendEmail, assignmentChangeVerifyEmail } from "@/lib/email"
+import { getUsersByRoles } from "@/lib/notifications"
 
 // GET — list requests according to authenticated user's role
 export async function GET(request: Request) {
@@ -168,16 +169,11 @@ export async function POST(request: Request) {
       RETURNING *
     `
 
-    // Notify Operations Managers and Admins.
+    // Notify Roster Managers to verify the request first.
+    // Operations Managers are notified once it reaches their approval step.
     // Email failure must not undo a successfully created request.
     try {
-      const opsManagers = await sql`
-        SELECT first_name, last_name, email
-        FROM users
-        WHERE role IN ('operations_manager', 'admin')
-          AND email IS NOT NULL
-          AND is_active = true
-      `
+      const rosterManagers = await getUsersByRoles(["roster_manager"])
 
       let requestedGuardName: string | undefined
 
@@ -193,13 +189,13 @@ export async function POST(request: Request) {
       const appUrl =
         process.env.NEXT_PUBLIC_APP_URL || "https://centuriongrp.rw"
 
-      for (const mgr of opsManagers) {
+      for (const mgr of rosterManagers) {
         try {
           await sendEmail({
             to: mgr.email,
-            subject: "Assignment Change Request — Action Required",
-            html: assignmentChangeRequestEmail({
-              opsManagerName: `${mgr.first_name} ${mgr.last_name}`,
+            subject: "Assignment Change Request — Verification Required",
+            html: assignmentChangeVerifyEmail({
+              rosterManagerName: `${mgr.first_name} ${mgr.last_name}`,
               coordinatorName: `${user.first_name} ${user.last_name}`,
               guardName: asgn.guard_name,
               siteName: asgn.site_name,
