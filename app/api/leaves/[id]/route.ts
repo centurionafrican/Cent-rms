@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getSession } from "@/lib/auth"
 import { isRosterManager, sql } from "@/lib/db"
 import { notifyApprovalRequest } from "@/lib/notifications"
+import { sendEmail, leaveDecisionEmail } from "@/lib/email"
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const LEAVE_TYPES = new Set(["annual", "sick", "emergency", "maternity"])
@@ -30,6 +31,37 @@ function canApproveStep(user: NonNullable<Awaited<ReturnType<typeof getSession>>
 function isValidId(value: string) {
   const id = Number(value)
   return Number.isSafeInteger(id) && id > 0
+}
+
+async function notifyGuardOfDecision(leaveId: number, approved: boolean, rejectionReason?: string) {
+  try {
+    const [guard] = await sql`
+      SELECT g.first_name, g.last_name, g.email, lr.leave_type, lr.start_date, lr.end_date
+      FROM leave_requests lr
+      JOIN guards g ON g.id = lr.guard_id
+      WHERE lr.id = ${leaveId}
+    `
+
+    if (!guard?.email) return
+
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://centuriongrp.rw"
+
+    await sendEmail({
+      to: guard.email,
+      subject: approved ? "Leave Request Approved" : "Leave Request Rejected",
+      html: leaveDecisionEmail({
+        guardName: `${guard.first_name} ${guard.last_name}`,
+        leaveType: guard.leave_type,
+        startDate: String(guard.start_date).slice(0, 10),
+        endDate: String(guard.end_date).slice(0, 10),
+        approved,
+        rejectionReason,
+        portalUrl: `${appUrl}/guard-portal`,
+      }),
+    })
+  } catch (error) {
+    console.error("[leaves] Guard decision notification failed:", error)
+  }
 }
 
 export async function PATCH(
@@ -115,6 +147,7 @@ export async function PATCH(
         `
       }
       const [updated] = await sql`SELECT * FROM leave_requests WHERE id = ${Number(id)}`
+      await notifyGuardOfDecision(Number(id), false, rejectionReason)
       return NextResponse.json({ leave: updated })
     }
 
@@ -162,6 +195,8 @@ export async function PATCH(
           console.error("[leaves] Approval notification failed:", notifyError)
         }
       }
+    } else {
+      await notifyGuardOfDecision(Number(id), true)
     }
 
     const [updated] = await sql`SELECT * FROM leave_requests WHERE id = ${Number(id)}`

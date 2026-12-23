@@ -4,12 +4,15 @@ import { sql } from "@/lib/db"
 import { getSession } from "@/lib/auth"
 import { isRosterManager } from "@/lib/db"
 import {
-  notifyApprovalRequest,
+  getUsersByRoles,
   notifyGuardAssignment,
 } from "@/lib/notifications"
 import {
   sendEmail,
   assignmentNotificationEmail,
+  assignmentChangeRequestEmail,
+  assignmentChangeApprovedEmail,
+  assignmentChangedGuardEmail,
 } from "@/lib/email"
 
 type Action = "verify" | "approve" | "reject" | "execute"
@@ -108,28 +111,56 @@ export async function PATCH(
         )
       }
 
-      // Notify Operations Managers after successful verification.
+      // Notify Operations Managers (and Admins) that the request is ready for approval.
       try {
         const [details] = await sql`
           SELECT
             g.first_name || ' ' || g.last_name AS guard_name,
             s.name AS site_name,
-            acr.reason
+            sh.name AS shift_name,
+            a.date,
+            acr.reason,
+            u.first_name || ' ' || u.last_name AS coordinator_name,
+            rg.first_name || ' ' || rg.last_name AS requested_guard_name
           FROM assignment_change_requests acr
           JOIN guards g ON g.id = acr.current_guard_id
           JOIN assignments a ON a.id = acr.assignment_id
           JOIN sites s ON s.id = a.site_id
+          JOIN shifts sh ON sh.id = a.shift_id
+          JOIN users u ON u.id = acr.requested_by
+          LEFT JOIN guards rg ON rg.id = acr.requested_guard_id
           WHERE acr.id = ${requestId}
         `
 
         if (details) {
-          await notifyApprovalRequest(
-            "assignment_change",
-            requestId,
+          const appUrl =
+            process.env.NEXT_PUBLIC_APP_URL || "https://centuriongrp.rw"
+          const approvers = await getUsersByRoles([
             "operations_manager",
-            details.guard_name,
-            `Change request for ${details.site_name}: ${details.reason}`
-          )
+            "admin",
+          ])
+
+          for (const approver of approvers) {
+            try {
+              await sendEmail({
+                to: approver.email,
+                subject: "Assignment Change Request — Action Required",
+                html: assignmentChangeRequestEmail({
+                  opsManagerName: `${approver.first_name} ${approver.last_name}`,
+                  coordinatorName: details.coordinator_name,
+                  guardName: details.guard_name,
+                  siteName: details.site_name,
+                  shiftName: details.shift_name,
+                  date: details.date,
+                  reason: details.reason,
+                  requestedGuardName: details.requested_guard_name ?? undefined,
+                  reviewUrl: `${appUrl}/dashboard/assignment-change-requests`,
+                }),
+              })
+            } catch (emailError) {
+              console.error("[ACR EMAIL]", approver.email, emailError)
+            }
+          }
         }
       } catch (notifyError) {
         console.error("[ACR] Verification notification failed:", notifyError)
@@ -190,6 +221,56 @@ export async function PATCH(
           { error: "Request could not be processed. Refresh and try again." },
           { status: 409 }
         )
+      }
+
+      // Approved requests go back to the Roster Manager to execute.
+      if (newStatus === "approved") {
+        try {
+          const [details] = await sql`
+            SELECT
+              g.first_name || ' ' || g.last_name AS guard_name,
+              s.name AS site_name,
+              sh.name AS shift_name,
+              a.date,
+              u.first_name || ' ' || u.last_name AS coordinator_name
+            FROM assignment_change_requests acr
+            JOIN guards g ON g.id = acr.current_guard_id
+            JOIN assignments a ON a.id = acr.assignment_id
+            JOIN sites s ON s.id = a.site_id
+            JOIN shifts sh ON sh.id = a.shift_id
+            JOIN users u ON u.id = acr.requested_by
+            WHERE acr.id = ${requestId}
+          `
+
+          if (details) {
+            const appUrl =
+              process.env.NEXT_PUBLIC_APP_URL || "https://centuriongrp.rw"
+            const rosterManagers = await getUsersByRoles(["roster_manager"])
+
+            for (const rm of rosterManagers) {
+              try {
+                await sendEmail({
+                  to: rm.email,
+                  subject: "Assignment Change Request Approved — Ready to Execute",
+                  html: assignmentChangeApprovedEmail({
+                    rosterManagerName: `${rm.first_name} ${rm.last_name}`,
+                    coordinatorName: details.coordinator_name,
+                    guardName: details.guard_name,
+                    siteName: details.site_name,
+                    shiftName: details.shift_name,
+                    date: details.date,
+                    opsNotes: opsNotes || undefined,
+                    executeUrl: `${appUrl}/dashboard/assignment-change-requests`,
+                  }),
+                })
+              } catch (emailError) {
+                console.error("[ACR EMAIL]", rm.email, emailError)
+              }
+            }
+          }
+        } catch (notifyError) {
+          console.error("[ACR] Approval notification failed:", notifyError)
+        }
       }
 
       return NextResponse.json(updated)
@@ -315,6 +396,11 @@ export async function PATCH(
       }
 
       const executed = result[0]
+      const reqUrl = new URL(request.url)
+      const baseUrl =
+        process.env.NEXT_PUBLIC_APP_URL ||
+        `${reqUrl.protocol}//${reqUrl.host}`
+      const assignmentDate = String(executed.date).slice(0, 10)
 
       // Notify the replacement guard.
       try {
@@ -323,18 +409,11 @@ export async function PATCH(
             Number(executed.new_guard_id),
             executed.site_name,
             executed.shift_name,
-            String(executed.date).slice(0, 10)
+            assignmentDate
           )
         }
 
         if (executed.email) {
-          const reqUrl = new URL(request.url)
-          const baseUrl =
-            process.env.NEXT_PUBLIC_APP_URL ||
-            `${reqUrl.protocol}//${reqUrl.host}`
-
-          const assignmentDate = String(executed.date).slice(0, 10)
-
           await sendEmail({
             to: executed.email,
             subject: `New Assignment — ${executed.site_name} on ${new Date(
@@ -353,6 +432,32 @@ export async function PATCH(
         }
       } catch (notifyError) {
         console.error("[ACR] Replacement guard notification failed:", notifyError)
+      }
+
+      // Notify the guard who was removed from the assignment.
+      try {
+        const [previousGuard] = await sql`
+          SELECT first_name, last_name, email
+          FROM guards
+          WHERE id = ${Number(executed.current_guard_id)}
+        `
+
+        if (previousGuard?.email) {
+          await sendEmail({
+            to: previousGuard.email,
+            subject: `Assignment Update — Removed from ${executed.site_name}`,
+            html: assignmentChangedGuardEmail({
+              guardName: `${previousGuard.first_name} ${previousGuard.last_name}`,
+              siteName: executed.site_name,
+              shiftName: executed.shift_name,
+              date: assignmentDate,
+              action: "removed",
+              portalUrl: `${baseUrl}/guard-portal`,
+            }),
+          })
+        }
+      } catch (notifyError) {
+        console.error("[ACR] Previous guard notification failed:", notifyError)
       }
 
       return NextResponse.json({
