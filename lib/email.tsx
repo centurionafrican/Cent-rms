@@ -5,11 +5,15 @@
  * Required env vars:
  *   M365_TENANT_ID     – Azure AD tenant ID
  *   M365_CLIENT_ID     – App registration client ID
- *   M365_CLIENT_SECRET – App registration client secret
+ *   CLIENT_SECRET      – App registration client secret (M365_CLIENT_SECRET also accepted)
+ *
+ * Optional env vars:
+ *   M365_SENDER_ADDRESS – defaults to no-reply@centuriongrp.rw
+ *   M365_SENDER_NAME    – defaults to Centurion RMS
  */
 
-const SENDER_ADDRESS = "no-reply@centuriongrp.rw"
-const SENDER_NAME = "Centurion RMS"
+const SENDER_ADDRESS = process.env.M365_SENDER_ADDRESS || "no-reply@centuriongrp.rw"
+const SENDER_NAME = process.env.M365_SENDER_NAME || "Centurion RMS"
 
 export interface EmailAttachment {
   name: string
@@ -33,10 +37,10 @@ export interface EmailResult {
 async function getAccessToken(): Promise<string> {
   const tenantId = process.env.M365_TENANT_ID
   const clientId = process.env.M365_CLIENT_ID
-  const clientSecret = process.env.M365_CLIENT_SECRET
+  const clientSecret = process.env.M365_CLIENT_SECRET || process.env.CLIENT_SECRET
 
   if (!tenantId || !clientId || !clientSecret) {
-    throw new Error("Missing M365_TENANT_ID, M365_CLIENT_ID, or M365_CLIENT_SECRET environment variables")
+    throw new Error("Missing M365_TENANT_ID, M365_CLIENT_ID, or CLIENT_SECRET environment variables")
   }
 
   const res = await fetch(
@@ -85,7 +89,7 @@ export async function sendEmail(options: EmailOptions): Promise<EmailResult> {
     }
 
     const res = await fetch(
-      `https://graph.microsoft.com/v1.0/users/${SENDER_ADDRESS}/sendMail`,
+      `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(SENDER_ADDRESS)}/sendMail`,
       {
         method: "POST",
         headers: {
