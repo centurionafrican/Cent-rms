@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Clock, Search, LogIn, LogOut, Plus, Trash2 } from "lucide-react"
+import { CalendarDays, Clock, Search, LogIn, LogOut, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { SiteLocationNavigator, type SiteLocationGroup } from "@/components/site-location-navigator"
 
@@ -19,6 +19,7 @@ const fetcher = (url: string) => fetch(url).then((r) => r.json())
 interface Attendance {
   id: number
   assignment_id: number
+  guard_id: number
   site_id: number
   site_province: string | null
   guard_name: string
@@ -46,9 +47,76 @@ interface Assignment {
   date: string
 }
 
+function formatDateKey(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+  return `${year}-${month}-${day}`
+}
+
+// Keep date-only values stable; do not let browser timezone shift the day.
+function getDateKey(rawDate: unknown): string {
+  if (rawDate === null || rawDate === undefined || rawDate === "") return ""
+
+  if (typeof rawDate === "string") {
+    return rawDate.length >= 10 ? rawDate.slice(0, 10) : ""
+  }
+
+  if (rawDate instanceof Date) {
+    if (Number.isNaN(rawDate.getTime())) return ""
+    return formatDateKey(rawDate)
+  }
+
+  if (typeof rawDate === "number") {
+    const date = new Date(rawDate)
+    if (Number.isNaN(date.getTime())) return ""
+    return formatDateKey(date)
+  }
+
+  return ""
+}
+
+function formatLongDate(dateKey: string): string {
+  return new Date(`${dateKey}T12:00:00`).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  })
+}
+
+function formatShortDate(dateKey: string): string {
+  return new Date(`${dateKey}T12:00:00`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  })
+}
+
+function attendanceDetailScore(record: Attendance): number {
+  return (record.time_out ? 2 : 0) + (record.time_in ? 1 : 0)
+}
+
+function hasMoreAttendanceDetail(candidate: Attendance, current: Attendance): boolean {
+  const candidateScore = attendanceDetailScore(candidate)
+  const currentScore = attendanceDetailScore(current)
+  if (candidateScore !== currentScore) return candidateScore > currentScore
+
+  const candidateTimeOut = candidate.time_out ? new Date(candidate.time_out).getTime() : 0
+  const currentTimeOut = current.time_out ? new Date(current.time_out).getTime() : 0
+  if (candidateTimeOut !== currentTimeOut) return candidateTimeOut > currentTimeOut
+
+  return candidate.id > current.id
+}
+
 export default function TimeAttendancePage() {
   const [search, setSearch] = useState("")
-  const [dateFilter, setDateFilter] = useState(new Date().toISOString().split("T")[0])
+  const [fromDate, setFromDate] = useState(() => formatDateKey(new Date()))
+  const [toDate, setToDate] = useState(() => {
+    const date = new Date()
+    date.setDate(date.getDate() + 30)
+    return formatDateKey(date)
+  })
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null)
   const [selectedSiteId, setSelectedSiteId] = useState<number | null>(null)
   const [isClockInOpen, setIsClockInOpen] = useState(false)
@@ -57,14 +125,17 @@ export default function TimeAttendancePage() {
   const [selectedRecord, setSelectedRecord] = useState<Attendance | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const { data: records = [], isLoading } = useSWR(
-    `/api/attendance?date=${dateFilter}&limit=500`,
-    fetcher,
-    { refreshInterval: 60000 }
-  )
+  const hasValidRange = Boolean(fromDate && toDate && fromDate <= toDate)
+  const attendanceKey = hasValidRange
+    ? `/api/attendance?from=${fromDate}&to=${toDate}&limit=2000`
+    : null
+
+  const { data: records = [], isLoading } = useSWR<Attendance[]>(attendanceKey, fetcher, {
+    refreshInterval: 60000,
+  })
 
   const { data: assignmentsData } = useSWR(
-    `/api/assignments?date=${dateFilter}&limit=200`,
+    hasValidRange ? `/api/assignments?from=${fromDate}&to=${toDate}` : null,
     fetcher
   )
   const { data: session } = useSWR("/api/session", fetcher)
@@ -73,9 +144,46 @@ export default function TimeAttendancePage() {
     ? assignmentsData
     : assignmentsData?.assignments || []
 
-  const filtered = records.filter((r: Attendance) =>
-    r.guard_name?.toLowerCase().includes(search.toLowerCase()) ||
-    r.site_name?.toLowerCase().includes(search.toLowerCase())
+  // Show each guard once per date, even when repeated attendance rows exist.
+  const uniqueRecords = (() => {
+    const latestByGuardDate = new Map<string, Attendance>()
+    for (const record of records) {
+      const key = `${getDateKey(record.date)}:${record.guard_id}`
+      const current = latestByGuardDate.get(key)
+      if (!current || hasMoreAttendanceDetail(record, current)) {
+        latestByGuardDate.set(key, record)
+      }
+    }
+    return Array.from(latestByGuardDate.values())
+  })()
+
+  const attendanceByGuardDate = new Map(
+    uniqueRecords.map((record) => [`${getDateKey(record.date)}:${record.guard_id}`, record] as const)
+  )
+  const pendingClockInAssignments = assignments.filter(
+    (assignment) => !attendanceByGuardDate.has(`${getDateKey(assignment.date)}:${assignment.guard_id}`)
+  )
+  // Keep the dialog list short: first date of the range, limited to the open site.
+  const clockInDialogAssignments = pendingClockInAssignments.filter(
+    (assignment) =>
+      getDateKey(assignment.date) === fromDate &&
+      (selectedSiteId === null || assignment.site_id === selectedSiteId)
+  )
+  const openAttendanceRecords = uniqueRecords.filter((record) => record.time_in && !record.time_out)
+
+  const matchesSearch = (guardName?: string | null, siteName?: string | null) => {
+    const query = search.trim().toLowerCase()
+    if (!query) return true
+    return Boolean(
+      guardName?.toLowerCase().includes(query) || siteName?.toLowerCase().includes(query)
+    )
+  }
+
+  const filteredRecords = uniqueRecords.filter((record) =>
+    matchesSearch(record.guard_name, record.site_name)
+  )
+  const filteredAssignments = assignments.filter((assignment) =>
+    matchesSearch(assignment.guard_name, assignment.site_name)
   )
 
   const locationGroups: SiteLocationGroup[] = Array.from(
@@ -98,21 +206,63 @@ export default function TimeAttendancePage() {
     }
   }).sort((a, b) => a.name.localeCompare(b.name))
 
-  const selectedAssignments = assignments.filter((assignment) =>
+  const selectedAssignments = filteredAssignments.filter((assignment) =>
     assignment.site_id === selectedSiteId &&
-    (assignment.site_province?.trim() || "Location not set") === selectedLocation &&
-    (assignment.guard_name.toLowerCase().includes(search.toLowerCase()) ||
-      assignment.site_name.toLowerCase().includes(search.toLowerCase()))
+    (assignment.site_province?.trim() || "Location not set") === selectedLocation
   )
-  const selectedRecords = filtered.filter((record: Attendance) =>
+  const selectedRecords = filteredRecords.filter((record) =>
     record.site_id === selectedSiteId &&
     (record.site_province?.trim() || "Location not set") === selectedLocation
   )
 
+  // Group the site's assignments by date with one row per guard per date.
+  const selectedAssignmentsByDate = (() => {
+    const groups = new Map<string, Map<number, Assignment>>()
+    for (const assignment of selectedAssignments) {
+      const dateKey = getDateKey(assignment.date)
+      if (!dateKey) continue
+      const guards = groups.get(dateKey) ?? new Map<number, Assignment>()
+      if (!guards.has(assignment.guard_id)) {
+        guards.set(assignment.guard_id, assignment)
+      }
+      groups.set(dateKey, guards)
+    }
+
+    return Array.from(groups, ([dateKey, guards]) => ({
+      dateKey,
+      assignments: Array.from(guards.values()).sort(
+        (a, b) =>
+          a.site_name.localeCompare(b.site_name) ||
+          (a.shift_name || "").localeCompare(b.shift_name || "") ||
+          a.guard_name.localeCompare(b.guard_name)
+      ),
+    })).sort((a, b) => a.dateKey.localeCompare(b.dateKey))
+  })()
+
+  const selectedRecordsByDate = (() => {
+    const groups = new Map<string, Attendance[]>()
+    for (const record of selectedRecords) {
+      const dateKey = getDateKey(record.date)
+      if (!dateKey) continue
+      const recordsForDate = groups.get(dateKey) ?? []
+      recordsForDate.push(record)
+      groups.set(dateKey, recordsForDate)
+    }
+
+    return Array.from(groups, ([dateKey, recordsForDate]) => ({
+      dateKey,
+      records: recordsForDate.sort((a, b) => a.guard_name.localeCompare(b.guard_name)),
+    })).sort((a, b) => b.dateKey.localeCompare(a.dateKey))
+  })()
+
   const stats = {
-    total: records.length,
-    present: records.filter((r: Attendance) => r.status === "present").length,
-    absent: records.filter((r: Attendance) => r.status === "absent").length,
+    total: uniqueRecords.length,
+    present: uniqueRecords.filter((record) => record.status === "present").length,
+    absent: uniqueRecords.filter((record) => record.status === "absent").length,
+  }
+
+  async function refreshAttendance() {
+    if (attendanceKey) await mutate(attendanceKey)
   }
 
   async function handleClockIn() {
@@ -122,20 +272,16 @@ export default function TimeAttendancePage() {
       const res = await fetch("/api/attendance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          assignment_id: Number(selectedAssignment),
-          time_in: new Date().toISOString(),
-          status: "present",
-          date: dateFilter,
-        }),
+        body: JSON.stringify({ assignment_id: Number(selectedAssignment), action: "clock_in" }),
       })
       if (res.ok) {
         toast.success("Clock in recorded successfully")
-        mutate(`/api/attendance?date=${dateFilter}&limit=500`)
+        await refreshAttendance()
         setIsClockInOpen(false)
         setSelectedAssignment("")
       } else {
-        toast.error("Failed to record clock in")
+        const data = await res.json().catch(() => null)
+        toast.error(data?.error || "Failed to record clock in")
       }
     } catch {
       toast.error("Error recording clock in")
@@ -157,7 +303,7 @@ export default function TimeAttendancePage() {
       })
       if (res.ok) {
         toast.success("Clock out recorded successfully")
-        mutate(`/api/attendance?date=${dateFilter}&limit=500`)
+        await refreshAttendance()
         setIsClockOutOpen(false)
         setSelectedRecord(null)
       } else {
@@ -176,18 +322,14 @@ export default function TimeAttendancePage() {
       const res = await fetch("/api/attendance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          assignment_id: assignmentId,
-          time_in: new Date().toISOString(),
-          status: "present",
-          date: dateFilter,
-        }),
+        body: JSON.stringify({ assignment_id: assignmentId, action: "clock_in" }),
       })
       if (res.ok) {
         toast.success("Clock in recorded successfully")
-        mutate(`/api/attendance?date=${dateFilter}&limit=500`)
+        await refreshAttendance()
       } else {
-        toast.error("Failed to record clock in")
+        const data = await res.json().catch(() => null)
+        toast.error(data?.error || "Failed to record clock in")
       }
     } catch {
       toast.error("Error recording clock in")
@@ -208,7 +350,7 @@ export default function TimeAttendancePage() {
       })
       if (res.ok) {
         toast.success("Clock out recorded successfully")
-        mutate(`/api/attendance?date=${dateFilter}&limit=500`)
+        await refreshAttendance()
       } else {
         toast.error("Failed to record clock out")
       }
@@ -225,7 +367,7 @@ export default function TimeAttendancePage() {
       const response = await fetch(`/api/attendance/${attendanceId}`, { method: "DELETE" })
       if (!response.ok) throw new Error("Unable to delete attendance record")
       toast.success("Attendance record deleted")
-      mutate(`/api/attendance?date=${dateFilter}&limit=500`)
+      await refreshAttendance()
     } catch {
       toast.error("Could not delete this attendance record")
     }
@@ -262,13 +404,19 @@ export default function TimeAttendancePage() {
                         <SelectValue placeholder="Select a guard assignment..." />
                       </SelectTrigger>
                       <SelectContent>
-                        {assignments.map((a) => (
+                        {clockInDialogAssignments.map((a) => (
                           <SelectItem key={a.id} value={String(a.id)}>
-                            {a.guard_name} - {a.site_name}
+                            {a.guard_name} - {a.site_name} ({formatShortDate(getDateKey(a.date))})
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                    {clockInDialogAssignments.length === 0 && (
+                      <p className="text-sm text-muted-foreground">
+                        No pending assignments on {formatLongDate(fromDate)}
+                        {selectedSiteId !== null ? " at this site" : ""}.
+                      </p>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label>Clock In Time</Label>
@@ -307,7 +455,7 @@ export default function TimeAttendancePage() {
                     <Select 
                       value={selectedRecord ? String(selectedRecord.id) : ""} 
                       onValueChange={(val) => {
-                        const rec = records.find((r: Attendance) => String(r.id) === val)
+                        const rec = uniqueRecords.find((r) => String(r.id) === val)
                         setSelectedRecord(rec || null)
                       }}
                     >
@@ -315,13 +463,11 @@ export default function TimeAttendancePage() {
                         <SelectValue placeholder="Select a guard to clock out..." />
                       </SelectTrigger>
                       <SelectContent>
-                        {records
-                          .filter((r: Attendance) => r.time_in && !r.time_out)
-                          .map((r: Attendance) => (
-                            <SelectItem key={r.id} value={String(r.id)}>
-                              {r.guard_name} - {r.site_name}
-                            </SelectItem>
-                          ))}
+                        {openAttendanceRecords.map((r) => (
+                          <SelectItem key={r.id} value={String(r.id)}>
+                            {r.guard_name} - {r.site_name} ({formatShortDate(getDateKey(r.date))})
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -398,13 +544,30 @@ export default function TimeAttendancePage() {
             className="flex-1 border-0 bg-transparent"
           />
         </div>
-        <Input
-          type="date"
-          value={dateFilter}
-          onChange={(e) => setDateFilter(e.target.value)}
-          className="w-full md:w-32"
-        />
+        <div className="flex items-center gap-2 bg-background border border-input rounded-md px-3 py-2">
+          <CalendarDays className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          <Input
+            type="date"
+            aria-label="From date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            className="w-full md:w-36 border-0 p-0 h-auto focus-visible:ring-0"
+          />
+          <span className="text-sm text-muted-foreground">to</span>
+          <Input
+            type="date"
+            aria-label="To date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            className="w-full md:w-36 border-0 p-0 h-auto focus-visible:ring-0"
+          />
+        </div>
       </div>
+      {!hasValidRange && (
+        <p className="text-sm text-destructive">
+          The &quot;To&quot; date must be on or after the &quot;From&quot; date.
+        </p>
+      )}
 
       <SiteLocationNavigator
         groups={locationGroups}
@@ -430,8 +593,10 @@ export default function TimeAttendancePage() {
           <CardTitle>Guard Assignments - Clock In/Out</CardTitle>
         </CardHeader>
         <CardContent>
-          {selectedAssignments.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">No assignments found for this site on {dateFilter}</div>
+          {selectedAssignmentsByDate.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No assignments found for this site in the selected date range
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -447,13 +612,20 @@ export default function TimeAttendancePage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {selectedAssignments.map((assignment: Assignment) => {
-                      const attendanceRecord = records.find(
-                        (r: Attendance) => r.assignment_id === assignment.id
-                      )
+                  {selectedAssignmentsByDate.flatMap(({ dateKey, assignments: dateAssignments }) => [
+                    <TableRow key={`assignment-date-${dateKey}`} className="bg-muted/60 hover:bg-muted/60">
+                      <TableCell colSpan={7} className="py-3 font-semibold">
+                        {formatLongDate(dateKey)}
+                        <span className="ml-2 text-sm font-normal text-muted-foreground">
+                          ({dateAssignments.length} assignment{dateAssignments.length === 1 ? "" : "s"})
+                        </span>
+                      </TableCell>
+                    </TableRow>,
+                    ...dateAssignments.map((assignment: Assignment) => {
+                      const attendanceRecord = attendanceByGuardDate.get(`${dateKey}:${assignment.guard_id}`)
                       const isClockedIn = attendanceRecord?.time_in && !attendanceRecord?.time_out
                       const isClockedOut = attendanceRecord?.time_in && attendanceRecord?.time_out
-                      
+
                       return (
                         <TableRow key={assignment.id}>
                           <TableCell className="font-medium">{assignment.guard_name}</TableCell>
@@ -524,7 +696,8 @@ export default function TimeAttendancePage() {
                           </TableCell>
                         </TableRow>
                       )
-                    })}
+                    }),
+                  ])}
                 </TableBody>
               </Table>
             </div>
@@ -540,8 +713,8 @@ export default function TimeAttendancePage() {
         <CardContent>
           {isLoading ? (
             <div className="text-center py-8 text-muted-foreground">Loading...</div>
-          ) : selectedRecords.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">No attendance records found for this site</div>
+          ) : selectedRecordsByDate.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">No attendance records found for this site in the selected date range</div>
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -557,11 +730,20 @@ export default function TimeAttendancePage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {selectedRecords.map((record: Attendance) => (
+                  {selectedRecordsByDate.flatMap(({ dateKey, records: dateRecords }) => [
+                    <TableRow key={`attendance-date-${dateKey}`} className="bg-muted/60 hover:bg-muted/60">
+                      <TableCell colSpan={canDeleteAttendance ? 7 : 6} className="py-3 font-semibold">
+                        {formatLongDate(dateKey)}
+                        <span className="ml-2 text-sm font-normal text-muted-foreground">
+                          ({dateRecords.length} record{dateRecords.length === 1 ? "" : "s"})
+                        </span>
+                      </TableCell>
+                    </TableRow>,
+                    ...dateRecords.map((record: Attendance) => (
                     <TableRow key={record.id}>
                       <TableCell className="font-medium">{record.guard_name}</TableCell>
                       <TableCell>{record.site_name}</TableCell>
-                      <TableCell>{record.date}</TableCell>
+                      <TableCell>{formatShortDate(getDateKey(record.date))}</TableCell>
                       <TableCell className="text-sm">
                         {record.time_in ? new Date(record.time_in).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }) : "—"}
                       </TableCell>
@@ -595,7 +777,8 @@ export default function TimeAttendancePage() {
                         </TableCell>
                       )}
                     </TableRow>
-                  ))}
+                    )),
+                  ])}
                 </TableBody>
               </Table>
             </div>
